@@ -6,7 +6,7 @@
  * interactive elements (buttons, links, active nav/tab, focus rings).
  * Rider 1 / Rider 2 colors are deliberately a *different* hue family from
  * the accent so "this is clickable" and "this is rider 1's data" never
- * look like the same signal. Teal/orange (not red/green) so the rider
+ * look like the same signal. Blue/orange (not red/green) so the rider
  * pairing stays distinguishable for the common forms of color-blindness.
  */
 @theme {
@@ -25,7 +25,7 @@
   --color-accent-hover: #94a1fb;
   --color-on-accent: #0a0d13;
 
-  --color-rider1: #2dd4bf;
+  --color-rider1: #377eb8;
   --color-rider2: #fb923c;
 
   --color-danger: #f87171;

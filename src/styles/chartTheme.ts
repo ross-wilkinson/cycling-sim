@@ -10,7 +10,7 @@ export const CHART_COLORS = {
   tooltipBg: '#181e2a',
   tooltipBorder: '#242c3a',
 
-  rider1: '#2dd4bf',
+  rider1: '#377eb8',
   rider2: '#fb923c',
 
   // Fixed categorical palette for the power-component breakdown charts.
