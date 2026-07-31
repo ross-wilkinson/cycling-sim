@@ -1117,3 +1117,92 @@ Try temporarily reverting `BlockMath.tsx` to use `react-katex` instead
 (`import { BlockMath } from 'react-katex'`) and re-running the test file —
 watching it fail is a good way to confirm the regression test actually
 tests something, not just that it passes today.
+
+---
+
+## Concepts learned: an index
+
+This project set out to be a vehicle for learning common fullstack tooling,
+not just a rewrite. Here's where each concept actually showed up — not as
+abstract definitions, but as concrete decisions made under real constraints.
+Revisit these sections directly when you want the *why*, not just the
+pointer.
+
+**Build tooling** (what a bundler/dev-server actually does, and where it
+can go wrong)
+- Why Vite specifically — esbuild for dev speed, Rollup for production
+  bundle quality (Milestone 1, "Why a build tool at all?").
+- ESLint's flat config as a plain array instead of a special cascading
+  format (Milestone 1, "ESLint's flat config").
+- Tailwind v4 moving design tokens from a JS config file into CSS
+  `@theme` (Milestone 1, "Tailwind CSS v4: config moved into CSS").
+- **The deepest lesson of the whole project**: a real esbuild bug
+  corrupting a third-party library's regex during bundling, found by
+  systematically ruling out every *other* layer first (your own code, the
+  library's version, the library's correctness in isolation) before
+  concluding the bundler itself was at fault (Milestone 10, "A real,
+  non-obvious bundler bug"). This is the one to reread the next time
+  something "impossible" is happening in a build pipeline you didn't
+  write.
+
+**State management** (React Context + `useReducer`, chosen deliberately
+over Redux/Zustand for this project)
+- Two independent context+reducer pairs from one factory function, instead
+  of one context keyed by ID, to avoid cross-component re-renders
+  (Milestone 5, "The re-render problem this avoids").
+- Deriving results via memoized hooks instead of storing them as their own
+  state, so there's no separate copy of an answer that can go stale
+  (Milestone 5, "No context for simulation results").
+
+**Static typing** (TypeScript beyond "add type annotations")
+- `noUncheckedIndexedAccess` as a targeted defense for array access on
+  data of unknown length — uploaded route files (Milestone 1,
+  "`tsconfig.app.json`: two strictness flags worth understanding").
+- Writing an ambient module declaration (`.d.ts`) when a real npm
+  package's published types are broken or, as it turned out, unusable at
+  all — `react-katex.d.ts` (written, then deleted once `react-katex` was
+  dropped entirely) and its replacement `katex-global.d.ts`, both
+  Milestone 10.
+- A forward-declared type contract (`Route`/`RoutePoint`) letting one
+  module (`simulate.ts`) be built and tested before the module that
+  "owns" the type (the parsers) existed yet (Milestone 3,
+  "Forward-declaring a type before its owner module exists").
+
+**Unit testing** (Vitest, and what's actually worth testing)
+- Concentrating rigorous test coverage on the two riskiest, highest-value
+  pieces — the velocity solver, the FIT binary parser — rather than
+  spreading effort evenly (Milestone 2, "The velocity solver"; Milestone
+  4, "FIT: a binary format needs a real decoder").
+- Generating a test fixture with the same library under test (a real FIT
+  file built with `@garmin/fitsdk`'s own `Encoder`) instead of a
+  hand-typed approximation (Milestone 4, "A real FIT fixture"). The same
+  pattern reappears in Milestone 10's `BlockMath` tests.
+- jsdom as a test environment doesn't give you web platform APIs like
+  `ResizeObserver` for free (Milestone 7, "Testing Recharts components at
+  all required two jsdom polyfills").
+- Writing a regression test *for a bug you just fixed*, not just moving on
+  once it's fixed (Milestone 10, "A real, non-obvious bundler bug").
+- A test failing can mean your assumption about the system was wrong, not
+  that your code has a bug — worth distinguishing before "fixing"
+  anything (Milestone 2, "The velocity solver").
+
+**CI/CD** (GitHub Actions, build→test→deploy)
+- Build/lint/test on every push from day one, before there's anything
+  worth deploying (Milestone 1, "CI, minus deploy (yet)").
+- Gating the deploy job to pushes on `main` only (not PRs), and why
+  `HashRouter` (a state-management/routing decision from Milestone 6)
+  eliminates an entire category of GitHub-Pages-specific deploy config
+  (Milestone 9, "What changed in deploy.yml").
+- The difference between "verified locally" and "verified in production" —
+  and being explicit about which claim you're actually making (Milestone
+  9, "What was verified, and what wasn't").
+
+**A meta-lesson that isn't tied to one milestone**: several of the hardest
+bugs in this project (Milestone 6's `window.location` leak, Milestone 7's
+Recharts animation "bug" that wasn't one, Milestone 10's esbuild/katex
+saga) were only resolved by looking at the actual runtime state directly
+— a rendered DOM, an SVG path's `d` attribute, a `console.log` of an exact
+string length — rather than reasoning further about what *should* be
+happening. When a fix doesn't work, or a symptom doesn't match any
+plausible cause, that's the signal to stop guessing and go inspect
+reality directly.
