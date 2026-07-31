@@ -47,9 +47,19 @@ export interface PowerComponents {
 }
 
 /**
+ * A rider's own weather/physics conditions — everything in EnvironmentParams
+ * except slope. Slope (and distance) describe the course, which both riders
+ * in a head-to-head necessarily share (see Course in simulate.ts); wind, air
+ * density, gravity, and ride direction stay independent per rider on
+ * purpose, so comparisons like "same climb, but rider 2 has a tailwind" stay
+ * possible.
+ */
+export type RiderConditions = Omit<EnvironmentParams, 'slopePct'>;
+
+/**
  * One rider's full set of inputs, grouped the way the UI presents them (the
- * source app's three accordions: Physiology & Mass, Aero & Resistance,
- * Environment) rather than the way the physics functions above consume
+ * source app's accordions: Physiology & Mass, Aero & Resistance,
+ * Conditions) rather than the way the physics functions above consume
  * them — simulate.ts adapts between the two so components/state never have
  * to think in physics-function argument shape.
  */
@@ -66,7 +76,5 @@ export interface RiderConfig {
     spokeDragFactor: number;
     drivetrainEfficiencyPct: number;
   };
-  environment: EnvironmentParams;
-  /** Overground distance used only by the static (no-route) comparison mode. */
-  distanceKm: number;
+  conditions: RiderConditions;
 }

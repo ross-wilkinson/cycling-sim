@@ -35,7 +35,7 @@ export interface RoutePoint {
 export interface Route {
   points: RoutePoint[];
   totalDistanceM: number;
-  sourceFormat: 'gpx' | 'tcx' | 'fit';
+  sourceFormat: 'gpx' | 'tcx' | 'fit' | 'manual';
   /** False when no point in the file carries a lat/lon (e.g. an indoor-trainer FIT/TCX export). */
   hasGps: boolean;
 }

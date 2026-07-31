@@ -1,7 +1,8 @@
 import 'katex/dist/katex.min.css';
 import { BlockMath } from '../components/common/BlockMath';
 import { useNavigate } from 'react-router-dom';
-import { COMPARISON_IDEAS } from '../context/comparisonIdeaPresets';
+import { COMPARISON_IDEAS, type ComparisonIdea } from '../context/comparisonIdeaPresets';
+import { useCourseContext } from '../context/courseContext';
 import { useRiderOneConfig } from '../context/riderOneContext';
 import { useRiderTwoConfig } from '../context/riderTwoContext';
 
@@ -36,8 +37,8 @@ const GLOSSARY: { term: string; definition: string }[] = [
     definition: 'Drag from wheel spokes due to their surface area and rotational velocity. Default 0.0044.',
   },
   { term: 'Gravity (g)', definition: 'Acceleration due to gravity. Default 9.81 m/s².' },
-  { term: 'Slope (G_R)', definition: 'The gradient of the riding surface, in percent. Default 8.1%.' },
-  { term: 'Distance', definition: 'Overground distance of the ride (static mode only). Default 13.8 km.' },
+  { term: 'Slope (G_R)', definition: 'The gradient of the riding surface, in percent. Shared by both riders. Default 8.1%.' },
+  { term: 'Distance', definition: 'Overground distance of the ride. Shared by both riders. Default 13.8 km.' },
   { term: 'Wind velocity (V_W)', definition: 'The velocity of the wind. Default 0 m/s.' },
   {
     term: 'Wind direction (θ_W)',
@@ -62,10 +63,12 @@ export function MethodologyPage() {
   const navigate = useNavigate();
   const rider1 = useRiderOneConfig();
   const rider2 = useRiderTwoConfig();
+  const course = useCourseContext();
 
-  function loadIdea(rider1Config: (typeof COMPARISON_IDEAS)[number]['rider1'], rider2Config: (typeof COMPARISON_IDEAS)[number]['rider2']) {
-    rider1.loadPreset(rider1Config);
-    rider2.loadPreset(rider2Config);
+  function loadIdea(idea: ComparisonIdea) {
+    rider1.loadPreset(idea.rider1);
+    rider2.loadPreset(idea.rider2);
+    course.loadCoursePreset(idea.course);
     navigate('/');
   }
 
@@ -88,7 +91,7 @@ export function MethodologyPage() {
             <div key={idea.id} className="card p-4">
               <h3 className="mb-1 text-sm font-semibold text-fg">{idea.title}</h3>
               <p className="mb-3 text-sm text-fg-muted">{idea.prompt}</p>
-              <button type="button" onClick={() => loadIdea(idea.rider1, idea.rider2)} className="btn-primary">
+              <button type="button" onClick={() => loadIdea(idea)} className="btn-primary">
                 Load this preset
               </button>
             </div>

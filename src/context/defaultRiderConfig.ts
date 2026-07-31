@@ -9,14 +9,12 @@ export function defaultRiderConfig(): RiderConfig {
   return {
     physiology: { metabolicPowerW: 1620, grossEfficiency: 0.23, riderMassKg: 57, bikeMassKg: 7 },
     aero: { cda: 0.2565, crr: 0.0032, spokeDragFactor: 0.0044, drivetrainEfficiencyPct: 97.6 },
-    environment: {
-      slopePct: 8.1,
+    conditions: {
       windVelocityMs: 0,
       windDirectionDeg: 0,
       rideDirectionDeg: 0,
       airDensityKgM3: 1.06,
       gravityMs2: 9.81,
     },
-    distanceKm: 13.8,
   };
 }

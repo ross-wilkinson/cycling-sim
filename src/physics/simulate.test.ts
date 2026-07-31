@@ -1,37 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { mechanicalPowerOutput, powerComponents } from './power';
-import { simulateRoute, simulateStaticComparison } from './simulate';
+import { simulateRoute } from './simulate';
 import { solveGroundVelocity } from './solver';
 import type { RiderConfig } from './types';
+import { buildManualRoute } from '../parsers/manualRoute';
 import type { Route, RoutePoint } from '../parsers/types';
 
 // Mirrors the source R app's default Rider 1/Rider 2 preset (Alpe d'Huez, Pantani).
 const defaultRiderConfig: RiderConfig = {
   physiology: { metabolicPowerW: 1620, grossEfficiency: 0.23, riderMassKg: 57, bikeMassKg: 7 },
   aero: { cda: 0.2565, crr: 0.0032, spokeDragFactor: 0.0044, drivetrainEfficiencyPct: 97.6 },
-  environment: {
-    slopePct: 8.1,
-    windVelocityMs: 0,
-    windDirectionDeg: 0,
-    rideDirectionDeg: 0,
-    airDensityKgM3: 1.06,
-    gravityMs2: 9.81,
-  },
-  distanceKm: 13.8,
+  conditions: { windVelocityMs: 0, windDirectionDeg: 0, rideDirectionDeg: 0, airDensityKgM3: 1.06, gravityMs2: 9.81 },
 };
 
 function cloneRider(overrides: Partial<RiderConfig> = {}): RiderConfig {
   return {
     physiology: { ...defaultRiderConfig.physiology, ...overrides.physiology },
     aero: { ...defaultRiderConfig.aero, ...overrides.aero },
-    environment: { ...defaultRiderConfig.environment, ...overrides.environment },
-    distanceKm: overrides.distanceKm ?? defaultRiderConfig.distanceKm,
+    conditions: { ...defaultRiderConfig.conditions, ...overrides.conditions },
   };
 }
 
-describe('simulateStaticComparison — default preset regression', () => {
+const DEFAULT_COURSE = buildManualRoute(8.1, 13.8);
+
+describe('simulateRoute — manual (single-segment) course regression', () => {
   it('reproduces the source app default Rider1/Rider2 table (identical riders -> zero gains)', () => {
-    const result = simulateStaticComparison(cloneRider(), cloneRider());
+    const result = simulateRoute(cloneRider(), cloneRider(), DEFAULT_COURSE);
 
     expect(result.gains.grossEfficiencyPct).toBeCloseTo(0, 9);
     expect(result.gains.mechanicalPowerOutputPct).toBeCloseTo(0, 9);
@@ -41,13 +35,13 @@ describe('simulateStaticComparison — default preset regression', () => {
     // Cross-checked against Pantani's real, independently-documented 37m35s
     // Alpe d'Huez KOM (13.8km) — an oracle this code has no way to "know"
     // except by correctly porting the physics.
-    expect(result.rider1.velocityMs).toBeCloseTo(6.12, 1);
+    expect(result.rider1.avgVelocityMs).toBeCloseTo(6.12, 1);
     expect(result.rider1.finishTimeS).toBeCloseTo(37 * 60 + 35, -1);
   });
 
   it('includes a power breakdown at the solved operating point, feeding the Static Power Breakdown chart', () => {
     const rider = cloneRider();
-    const result = simulateStaticComparison(rider, cloneRider());
+    const result = simulateRoute(rider, cloneRider(), DEFAULT_COURSE);
 
     const physical = {
       riderMassKg: rider.physiology.riderMassKg,
@@ -57,25 +51,40 @@ describe('simulateStaticComparison — default preset regression', () => {
       spokeDragFactor: rider.aero.spokeDragFactor,
       drivetrainEfficiencyPct: rider.aero.drivetrainEfficiencyPct,
     };
-    const expected = powerComponents(result.rider1.velocityMs, rider.environment, physical);
+    const operatingPoint = result.points[1]!;
+    const expected = powerComponents(
+      operatingPoint.rider1.velocityMs,
+      { ...rider.conditions, slopePct: operatingPoint.gradientPct },
+      physical,
+    );
 
-    expect(result.rider1.powerComponents).toEqual(expected);
-    expect(result.rider1.powerComponents.totalW).toBeCloseTo(result.rider1.mechanicalPowerOutputW, 3);
+    expect(operatingPoint.rider1.powerComponents).toEqual(expected);
+    expect(operatingPoint.rider1.powerComponents.totalW).toBeCloseTo(result.rider1.mechanicalPowerOutputW, 3);
   });
-});
 
-describe('simulateStaticComparison — "Idea #1" gross-efficiency scenario', () => {
-  it('reports ~2% gain for a 0.20 -> 0.2040 gross efficiency improvement', () => {
+  it('reports ~2% gain for a 0.20 -> 0.2040 gross efficiency improvement ("Idea #1")', () => {
     const shared = { physiology: { metabolicPowerW: 1125, grossEfficiency: 0.2, riderMassKg: 75, bikeMassKg: 10 } };
     const rider1 = cloneRider(shared);
     const rider2 = cloneRider({ ...shared, physiology: { ...shared.physiology, grossEfficiency: 0.204 } });
 
-    const result = simulateStaticComparison(rider1, rider2);
+    const result = simulateRoute(rider1, rider2, DEFAULT_COURSE);
 
     expect(result.gains.grossEfficiencyPct).toBeCloseTo(2, 6);
     expect(result.gains.mechanicalPowerOutputPct).toBeCloseTo(2, 6);
     expect(result.gains.velocityPct).toBeGreaterThan(0);
     expect(result.gains.timeSavingS).toBeGreaterThan(0); // rider 2 (higher GE) finishes faster
+  });
+
+  it('lets riders diverge in wind/air-density/gravity while racing the same course', () => {
+    const calmRider = cloneRider();
+    const headwindRider = cloneRider({ conditions: { ...defaultRiderConfig.conditions, windVelocityMs: 5 } });
+
+    const result = simulateRoute(calmRider, headwindRider, DEFAULT_COURSE);
+
+    // Same course, same physiology/aero — a headwind is the only difference,
+    // and it should cost rider 2 time (more aero drag to overcome).
+    expect(result.rider2.finishTimeS).toBeGreaterThan(result.rider1.finishTimeS);
+    expect(result.winner).toBe('rider1');
   });
 });
 
@@ -112,7 +121,7 @@ function makeSyntheticRoute(): Route {
   return { points, totalDistanceM: 1000, sourceFormat: 'gpx', hasGps: false };
 }
 
-describe('simulateRoute — synthetic route', () => {
+describe('simulateRoute — multi-point uploaded route', () => {
   it('gives identical riders a zero time gap throughout and a tie result', () => {
     const route = makeSyntheticRoute();
     const result = simulateRoute(cloneRider(), cloneRider(), route);
@@ -167,7 +176,7 @@ describe('simulateRoute — synthetic route', () => {
     const secondPoint = route.points[1]!;
     const expectedVelocity = solveGroundVelocity(
       targetPower,
-      { ...rider.environment, slopePct: secondPoint.gradientPct },
+      { ...rider.conditions, slopePct: secondPoint.gradientPct },
       physical,
     ).velocityMs;
 

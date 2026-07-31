@@ -4,12 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { App } from './App';
 
 describe('App', () => {
-  it('renders the Simulator page by default, with both rider panels', () => {
+  it('renders the Simulator page by default, with both rider panels and results visible immediately', () => {
     render(<App />);
 
     expect(screen.getAllByText('Rider 1')[0]).toBeInTheDocument();
     expect(screen.getAllByText('Rider 2')[0]).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /route head-to-head/i })).toHaveAttribute('aria-selected', 'true');
+    // No upload needed — the default manual course produces a result right away.
+    expect(screen.getByText('Rider 1 Finish')).toBeInTheDocument();
+    expect(screen.getByText(/velocity vs\. mechanical power output/i)).toBeInTheDocument();
   });
 
   it('navigates to the Methodology page via the nav bar', async () => {
@@ -30,13 +32,17 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: /ross wilkinson/i })).toBeInTheDocument();
   });
 
-  it('switches simulator tabs on click', async () => {
+  it('editing the shared course updates it live, with no tab to switch to first', async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole('tab', { name: /static analysis/i }));
+    const distanceField = screen.getByLabelText(/distance/i) as HTMLInputElement;
+    await user.clear(distanceField);
+    await user.type(distanceField, '20');
+    await user.tab();
 
-    expect(screen.getByRole('tab', { name: /static analysis/i })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText(/velocity vs\. mechanical power output/i)).toBeInTheDocument();
+    expect(distanceField).toHaveValue(20);
+    // Results are still visible, recomputed from the same always-mounted view.
+    expect(screen.getByText('Rider 1 Finish')).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import type { StaticComparisonResult } from '../../physics/simulate';
+import type { RouteSimulationResult } from '../../physics/simulate';
 
 function formatDuration(totalSeconds: number): string {
   if (!Number.isFinite(totalSeconds)) return '—';
@@ -8,14 +8,18 @@ function formatDuration(totalSeconds: number): string {
   return [hours, minutes, seconds].map((n) => String(n).padStart(2, '0')).join(':');
 }
 
-interface StaticComparisonTableProps {
-  result: StaticComparisonResult;
+interface ComparisonTableProps {
+  result: RouteSimulationResult;
   rider1Label: string;
   rider2Label: string;
 }
 
-/** Reproduces the source app's Static Analysis table, plus the new absolute VO2max column it never had. */
-export function StaticComparisonTable({ result, rider1Label, rider2Label }: StaticComparisonTableProps) {
+/**
+ * The detailed row-by-row comparison — one table for both the manual
+ * single-segment course and a real uploaded route, since RouteSimulationResult
+ * is now the one result shape either way.
+ */
+export function ComparisonTable({ result, rider1Label, rider2Label }: ComparisonTableProps) {
   const rows: [string, string, string][] = [
     ['Mechanical Crank Power (W)', result.rider1.crankPowerW.toFixed(1), result.rider2.crankPowerW.toFixed(1)],
     [
@@ -24,9 +28,9 @@ export function StaticComparisonTable({ result, rider1Label, rider2Label }: Stat
       `${result.rider2.mechanicalPowerOutputW.toFixed(1)} (${result.gains.mechanicalPowerOutputPct >= 0 ? '+' : ''}${result.gains.mechanicalPowerOutputPct.toFixed(2)}%)`,
     ],
     [
-      'Overground Velocity (m/s)',
-      result.rider1.velocityMs.toFixed(2),
-      `${result.rider2.velocityMs.toFixed(2)} (${result.gains.velocityPct >= 0 ? '+' : ''}${result.gains.velocityPct.toFixed(2)}%)`,
+      'Avg. Overground Velocity (m/s)',
+      result.rider1.avgVelocityMs.toFixed(2),
+      `${result.rider2.avgVelocityMs.toFixed(2)} (${result.gains.velocityPct >= 0 ? '+' : ''}${result.gains.velocityPct.toFixed(2)}%)`,
     ],
     [
       'Sustained Rel. VO2 (mL/kg/min)',

@@ -9,14 +9,17 @@ function makeResult(overrides: Partial<RouteSimulationResult> = {}): RouteSimula
   return {
     points: [],
     totalDistanceM: 13800,
-    rider1: { finishTimeS: 2870, avgVelocityMs: 4.81, vo2: baseVo2 },
+    rider1: { crankPowerW: 372.6, mechanicalPowerOutputW: 363.7, finishTimeS: 2870, avgVelocityMs: 4.81, vo2: baseVo2 },
     rider2: {
+      crankPowerW: 372.6,
+      mechanicalPowerOutputW: 363.7,
       finishTimeS: 2737,
       avgVelocityMs: 5.04,
       vo2: { ...baseVo2, vo2maxRelativeMlKgMin: 78.1, vo2maxAbsoluteLMin: 5.42 },
     },
     winner: 'rider2',
     marginS: 133,
+    gains: { grossEfficiencyPct: 0, mechanicalPowerOutputPct: 0, velocityPct: 0, timeSavingS: 133 },
     ...overrides,
   };
 }

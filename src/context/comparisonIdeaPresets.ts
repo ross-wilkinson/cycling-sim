@@ -1,7 +1,6 @@
 import type { RiderConfig } from '../physics/types';
 
-const DEFAULT_ENVIRONMENT = {
-  slopePct: 8.1,
+const DEFAULT_CONDITIONS = {
   windVelocityMs: 0,
   windDirectionDeg: 0,
   rideDirectionDeg: 0,
@@ -9,6 +8,7 @@ const DEFAULT_ENVIRONMENT = {
   gravityMs2: 9.81,
 };
 const DEFAULT_AERO = { cda: 0.2565, crr: 0.0032, spokeDragFactor: 0.0044, drivetrainEfficiencyPct: 97.6 };
+const DEFAULT_COURSE = { slopePct: 8.1, distanceKm: 13.8 };
 
 export interface ComparisonIdea {
   id: string;
@@ -16,6 +16,8 @@ export interface ComparisonIdea {
   prompt: string;
   rider1: RiderConfig;
   rider2: RiderConfig;
+  /** The shared course both riders race — see context/courseContext.tsx. */
+  course: { slopePct: number; distanceKm: number };
 }
 
 /** The source app's three "Comparison Ideas" (Under The Hood.Rmd), each loadable directly into the simulator. */
@@ -28,15 +30,14 @@ export const COMPARISON_IDEAS: ComparisonIdea[] = [
     rider1: {
       physiology: { metabolicPowerW: 1125, grossEfficiency: 0.2, riderMassKg: 75, bikeMassKg: 10 },
       aero: DEFAULT_AERO,
-      environment: DEFAULT_ENVIRONMENT,
-      distanceKm: 13.8,
+      conditions: DEFAULT_CONDITIONS,
     },
     rider2: {
       physiology: { metabolicPowerW: 1125, grossEfficiency: 0.204, riderMassKg: 75, bikeMassKg: 10 },
       aero: DEFAULT_AERO,
-      environment: DEFAULT_ENVIRONMENT,
-      distanceKm: 13.8,
+      conditions: DEFAULT_CONDITIONS,
     },
+    course: DEFAULT_COURSE,
   },
   {
     id: 'bike-weight',
@@ -45,32 +46,30 @@ export const COMPARISON_IDEAS: ComparisonIdea[] = [
     rider1: {
       physiology: { metabolicPowerW: 1620, grossEfficiency: 0.23, riderMassKg: 57, bikeMassKg: 10 },
       aero: DEFAULT_AERO,
-      environment: DEFAULT_ENVIRONMENT,
-      distanceKm: 13.8,
+      conditions: DEFAULT_CONDITIONS,
     },
     rider2: {
       physiology: { metabolicPowerW: 1620, grossEfficiency: 0.23, riderMassKg: 57, bikeMassKg: 9.5 },
       aero: DEFAULT_AERO,
-      environment: DEFAULT_ENVIRONMENT,
-      distanceKm: 13.8,
+      conditions: DEFAULT_CONDITIONS,
     },
+    course: DEFAULT_COURSE,
   },
   {
     id: 'aero-vs-climbing',
     title: 'Idea #3 — Does aerodynamics matter when you’re climbing?',
     prompt:
-      'A lighter, lower-power climber vs. a heavier, higher-power rider. Compare the Static Power Breakdown chart for both — aerodynamic drag matters more than intuition suggests, even on a steep climb.',
+      'A lighter, lower-power climber vs. a heavier, higher-power rider. Compare the Power Breakdown chart for both — aerodynamic drag matters more than intuition suggests, even on a steep climb.',
     rider1: {
       physiology: { metabolicPowerW: 1620, grossEfficiency: 0.23, riderMassKg: 57, bikeMassKg: 7 },
       aero: DEFAULT_AERO,
-      environment: DEFAULT_ENVIRONMENT,
-      distanceKm: 13.8,
+      conditions: DEFAULT_CONDITIONS,
     },
     rider2: {
       physiology: { metabolicPowerW: 1125, grossEfficiency: 0.2, riderMassKg: 75, bikeMassKg: 10 },
       aero: DEFAULT_AERO,
-      environment: DEFAULT_ENVIRONMENT,
-      distanceKm: 13.8,
+      conditions: DEFAULT_CONDITIONS,
     },
+    course: DEFAULT_COURSE,
   },
 ];

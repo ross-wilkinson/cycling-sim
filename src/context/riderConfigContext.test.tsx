@@ -24,12 +24,12 @@ describe('createRiderConfigContext', () => {
     const { RiderConfigProvider, useRiderConfig } = createRiderConfigContext(initial);
     const { result } = renderHook(() => useRiderConfig(), { wrapper: RiderConfigProvider });
 
-    const preset = { ...defaultRiderConfig(), distanceKm: 42 };
+    const preset = { ...defaultRiderConfig(), physiology: { ...defaultRiderConfig().physiology, riderMassKg: 42 } };
     act(() => result.current.loadPreset(preset));
-    expect(result.current.config.distanceKm).toBe(42);
+    expect(result.current.config.physiology.riderMassKg).toBe(42);
 
     act(() => result.current.reset());
-    expect(result.current.config.distanceKm).toBe(initial.distanceKm);
+    expect(result.current.config.physiology.riderMassKg).toBe(initial.physiology.riderMassKg);
   });
 
   it('throws a clear error when useRiderConfig is called outside its Provider', () => {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { MethodologyPage } from './MethodologyPage';
+import { CourseProvider, useCourseContext } from '../context/courseContext';
 import { RiderOneProvider, useRiderOneConfig } from '../context/riderOneContext';
 import { RiderTwoProvider, useRiderTwoConfig } from '../context/riderTwoContext';
 
@@ -11,7 +12,9 @@ function renderPage() {
     <MemoryRouter>
       <RiderOneProvider>
         <RiderTwoProvider>
-          <MethodologyPage />
+          <CourseProvider>
+            <MethodologyPage />
+          </CourseProvider>
         </RiderTwoProvider>
       </RiderOneProvider>
     </MemoryRouter>,
@@ -37,15 +40,17 @@ describe('MethodologyPage', () => {
     expect(document.querySelectorAll('.katex-html').length).toBeGreaterThan(0);
   });
 
-  it('loading a comparison idea updates both rider contexts', async () => {
+  it('loading a comparison idea updates both rider contexts and resets the shared course', async () => {
     const user = userEvent.setup();
 
     function Probe() {
       const rider1 = useRiderOneConfig();
       const rider2 = useRiderTwoConfig();
+      const course = useCourseContext();
       return (
         <p data-testid="probe">
-          {rider1.config.physiology.grossEfficiency}:{rider2.config.physiology.grossEfficiency}
+          {rider1.config.physiology.grossEfficiency}:{rider2.config.physiology.grossEfficiency}:
+          {course.manual.slopePct}:{course.manual.distanceKm}
         </p>
       );
     }
@@ -54,8 +59,10 @@ describe('MethodologyPage', () => {
       <MemoryRouter>
         <RiderOneProvider>
           <RiderTwoProvider>
-            <MethodologyPage />
-            <Probe />
+            <CourseProvider>
+              <MethodologyPage />
+              <Probe />
+            </CourseProvider>
           </RiderTwoProvider>
         </RiderOneProvider>
       </MemoryRouter>,
@@ -63,6 +70,6 @@ describe('MethodologyPage', () => {
 
     await user.click(screen.getAllByRole('button', { name: /load this preset/i })[0]!);
 
-    expect(screen.getByTestId('probe')).toHaveTextContent('0.2:0.204');
+    expect(screen.getByTestId('probe')).toHaveTextContent('0.2:0.204:8.1:13.8');
   });
 });

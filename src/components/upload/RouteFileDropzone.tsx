@@ -1,11 +1,10 @@
 import { useRef, useState } from 'react';
 import { UploadCloud } from 'lucide-react';
-import type { RouteState } from '../../context/routeContext';
 
 interface RouteFileDropzoneProps {
   onFileSelected: (file: File) => void;
   onLoadExample: () => void;
-  status: RouteState['status'];
+  status: 'idle' | 'loading' | 'error' | 'ready';
   error?: string;
 }
 

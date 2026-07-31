@@ -1,23 +1,16 @@
-import { useState } from 'react';
+import { CoursePanel } from '../components/course/CoursePanel';
 import { RiderParameterPanel } from '../components/rider-panel/RiderParameterPanel';
-import { RouteSimulationTab } from '../components/tabs/RouteSimulationTab';
-import { StaticAnalysisTab } from '../components/tabs/StaticAnalysisTab';
-import { StaticBreakdownTab } from '../components/tabs/StaticBreakdownTab';
+import { SimulationResults } from '../components/results/SimulationResults';
+import { useCourseContext } from '../context/courseContext';
 import { useRiderOneConfig } from '../context/riderOneContext';
 import { useRiderTwoConfig } from '../context/riderTwoContext';
-
-type SimulatorTab = 'route' | 'static-analysis' | 'static-breakdown';
-
-const TABS: { id: SimulatorTab; label: string }[] = [
-  { id: 'route', label: 'Route Head-to-Head' },
-  { id: 'static-analysis', label: 'Static Analysis' },
-  { id: 'static-breakdown', label: 'Static Power Breakdown' },
-];
+import { useSimulationResult } from '../hooks/useSimulationResults';
 
 export function SimulatorPage() {
   const rider1 = useRiderOneConfig();
   const rider2 = useRiderTwoConfig();
-  const [activeTab, setActiveTab] = useState<SimulatorTab>('route');
+  const { activeRoute } = useCourseContext();
+  const result = useSimulationResult(rider1.config, rider2.config, activeRoute);
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-8 lg:flex-row lg:gap-10">
@@ -34,31 +27,9 @@ export function SimulatorPage() {
         </div>
       </aside>
 
-      <section className="min-w-0 flex-1">
-        <div role="tablist" aria-label="Simulation views" className="flex flex-wrap gap-2 border-b border-border">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`-mb-px border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors ${
-                activeTab === tab.id
-                  ? 'border-accent text-accent'
-                  : 'border-transparent text-fg-muted hover:text-fg'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="pt-6" role="tabpanel">
-          {activeTab === 'route' && <RouteSimulationTab rider1={rider1} rider2={rider2} />}
-          {activeTab === 'static-analysis' && <StaticAnalysisTab rider1={rider1} rider2={rider2} />}
-          {activeTab === 'static-breakdown' && <StaticBreakdownTab rider1={rider1} rider2={rider2} />}
-        </div>
+      <section className="min-w-0 flex-1 flex flex-col gap-6">
+        <CoursePanel rider1={rider1} rider2={rider2} />
+        <SimulationResults rider1={rider1.config} rider2={rider2.config} route={activeRoute} result={result} />
       </section>
     </div>
   );

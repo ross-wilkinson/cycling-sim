@@ -13,7 +13,7 @@ interface RiderParameterPanelProps {
  * open/closed state the browser already manages, zero extra state to wire.
  */
 export function RiderParameterPanel({ label, accentClassName, rider }: RiderParameterPanelProps) {
-  const { config, setPhysiologyField, setAeroField, setEnvironmentField, setDistanceKm } = rider;
+  const { config, setPhysiologyField, setAeroField, setConditionsField } = rider;
 
   return (
     <div className="flex flex-col gap-2">
@@ -70,43 +70,40 @@ export function RiderParameterPanel({ label, accentClassName, rider }: RiderPara
       </details>
 
       <details className="card p-3.5">
-        <summary className={`cursor-pointer text-sm font-semibold ${accentClassName}`}>Environment</summary>
+        <summary className={`cursor-pointer text-sm font-semibold ${accentClassName}`}>Conditions</summary>
+        <p className="mt-2 text-xs text-fg-subtle">
+          This rider&apos;s own weather/physics conditions — the course (slope &amp; distance) is shared by both
+          riders, set once in the Course panel.
+        </p>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <NumberField
-            label="Slope (%)"
-            value={config.environment.slopePct}
-            onChange={(v) => setEnvironmentField('slopePct', v)}
-            step={0.1}
-          />
-          <NumberField label="Distance (km)" value={config.distanceKm} onChange={setDistanceKm} step={0.1} />
-          <NumberField
             label="Wind Vel. (m/s)"
-            value={config.environment.windVelocityMs}
-            onChange={(v) => setEnvironmentField('windVelocityMs', v)}
+            value={config.conditions.windVelocityMs}
+            onChange={(v) => setConditionsField('windVelocityMs', v)}
             step={0.1}
           />
           <NumberField
             label="Wind Dir. (°)"
-            value={config.environment.windDirectionDeg}
-            onChange={(v) => setEnvironmentField('windDirectionDeg', v)}
+            value={config.conditions.windDirectionDeg}
+            onChange={(v) => setConditionsField('windDirectionDeg', v)}
             step={1}
           />
           <NumberField
             label="Ride Dir. (°)"
-            value={config.environment.rideDirectionDeg}
-            onChange={(v) => setEnvironmentField('rideDirectionDeg', v)}
+            value={config.conditions.rideDirectionDeg}
+            onChange={(v) => setConditionsField('rideDirectionDeg', v)}
             step={1}
           />
           <NumberField
             label="Air Density (kg/m³)"
-            value={config.environment.airDensityKgM3}
-            onChange={(v) => setEnvironmentField('airDensityKgM3', v)}
+            value={config.conditions.airDensityKgM3}
+            onChange={(v) => setConditionsField('airDensityKgM3', v)}
             step={0.001}
           />
           <NumberField
             label="Gravity (m/s²)"
-            value={config.environment.gravityMs2}
-            onChange={(v) => setEnvironmentField('gravityMs2', v)}
+            value={config.conditions.gravityMs2}
+            onChange={(v) => setConditionsField('gravityMs2', v)}
             step={0.01}
           />
         </div>

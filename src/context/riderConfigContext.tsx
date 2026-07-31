@@ -6,8 +6,7 @@ export interface RiderConfigContextValue {
   config: RiderConfig;
   setPhysiologyField: (field: keyof RiderConfig['physiology'], value: number) => void;
   setAeroField: (field: keyof RiderConfig['aero'], value: number) => void;
-  setEnvironmentField: (field: keyof RiderConfig['environment'], value: number) => void;
-  setDistanceKm: (value: number) => void;
+  setConditionsField: (field: keyof RiderConfig['conditions'], value: number) => void;
   loadPreset: (preset: RiderConfig) => void;
   reset: () => void;
 }
@@ -35,18 +34,17 @@ export function createRiderConfigContext(initialConfig: RiderConfig) {
       (field: keyof RiderConfig['aero'], value: number) => dispatch({ type: 'SET_AERO_FIELD', field, value }),
       [],
     );
-    const setEnvironmentField = useCallback(
-      (field: keyof RiderConfig['environment'], value: number) =>
-        dispatch({ type: 'SET_ENVIRONMENT_FIELD', field, value }),
+    const setConditionsField = useCallback(
+      (field: keyof RiderConfig['conditions'], value: number) =>
+        dispatch({ type: 'SET_CONDITIONS_FIELD', field, value }),
       [],
     );
-    const setDistanceKm = useCallback((value: number) => dispatch({ type: 'SET_DISTANCE_KM', value }), []);
     const loadPreset = useCallback((preset: RiderConfig) => dispatch({ type: 'LOAD_PRESET', preset }), []);
     const reset = useCallback(() => dispatch({ type: 'RESET', initial: initialConfig }), []);
 
     const value = useMemo<RiderConfigContextValue>(
-      () => ({ config, setPhysiologyField, setAeroField, setEnvironmentField, setDistanceKm, loadPreset, reset }),
-      [config, setPhysiologyField, setAeroField, setEnvironmentField, setDistanceKm, loadPreset, reset],
+      () => ({ config, setPhysiologyField, setAeroField, setConditionsField, loadPreset, reset }),
+      [config, setPhysiologyField, setAeroField, setConditionsField, loadPreset, reset],
     );
 
     return <Context.Provider value={value}>{children}</Context.Provider>;

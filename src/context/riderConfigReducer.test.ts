@@ -5,15 +5,7 @@ import type { RiderConfig } from '../physics/types';
 const initial: RiderConfig = {
   physiology: { metabolicPowerW: 1620, grossEfficiency: 0.23, riderMassKg: 57, bikeMassKg: 7 },
   aero: { cda: 0.2565, crr: 0.0032, spokeDragFactor: 0.0044, drivetrainEfficiencyPct: 97.6 },
-  environment: {
-    slopePct: 8.1,
-    windVelocityMs: 0,
-    windDirectionDeg: 0,
-    rideDirectionDeg: 0,
-    airDensityKgM3: 1.06,
-    gravityMs2: 9.81,
-  },
-  distanceKm: 13.8,
+  conditions: { windVelocityMs: 0, windDirectionDeg: 0, rideDirectionDeg: 0, airDensityKgM3: 1.06, gravityMs2: 9.81 },
 };
 
 describe('riderConfigReducer', () => {
@@ -33,27 +25,22 @@ describe('riderConfigReducer', () => {
     expect(next.physiology).toBe(initial.physiology);
   });
 
-  it('SET_ENVIRONMENT_FIELD updates only the targeted field', () => {
-    const next = riderConfigReducer(initial, { type: 'SET_ENVIRONMENT_FIELD', field: 'slopePct', value: 5 });
-    expect(next.environment.slopePct).toBe(5);
-    expect(next.environment.windVelocityMs).toBe(0);
-  });
-
-  it('SET_DISTANCE_KM updates the top-level distance', () => {
-    const next = riderConfigReducer(initial, { type: 'SET_DISTANCE_KM', value: 20 });
-    expect(next.distanceKm).toBe(20);
+  it('SET_CONDITIONS_FIELD updates only the targeted field', () => {
+    const next = riderConfigReducer(initial, { type: 'SET_CONDITIONS_FIELD', field: 'windVelocityMs', value: 5 });
+    expect(next.conditions.windVelocityMs).toBe(5);
+    expect(next.conditions.airDensityKgM3).toBe(1.06);
   });
 
   it('LOAD_PRESET replaces the entire config', () => {
-    const preset: RiderConfig = { ...initial, distanceKm: 100 };
+    const preset: RiderConfig = { ...initial, physiology: { ...initial.physiology, riderMassKg: 100 } };
     const next = riderConfigReducer(initial, { type: 'LOAD_PRESET', preset });
     expect(next).toBe(preset);
   });
 
   it('RESET restores a given initial config', () => {
-    const modified = riderConfigReducer(initial, { type: 'SET_DISTANCE_KM', value: 999 });
+    const modified = riderConfigReducer(initial, { type: 'SET_CONDITIONS_FIELD', field: 'windVelocityMs', value: 999 });
     const reset = riderConfigReducer(modified, { type: 'RESET', initial });
     expect(reset).toBe(initial);
-    expect(reset.distanceKm).toBe(13.8);
+    expect(reset.conditions.windVelocityMs).toBe(0);
   });
 });

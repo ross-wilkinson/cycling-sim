@@ -1,8 +1,8 @@
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import { NavBar } from '../components/layout/NavBar';
+import { CourseProvider } from '../context/courseContext';
 import { RiderOneProvider } from '../context/riderOneContext';
 import { RiderTwoProvider } from '../context/riderTwoContext';
-import { RouteProvider } from '../context/routeContext';
 import { AboutPage } from '../pages/AboutPage';
 import { MethodologyPage } from '../pages/MethodologyPage';
 import { SimulatorPage } from '../pages/SimulatorPage';
@@ -16,7 +16,7 @@ export function App() {
   return (
     <RiderOneProvider>
       <RiderTwoProvider>
-        <RouteProvider>
+        <CourseProvider>
           <HashRouter>
             <div className="min-h-screen bg-bg text-fg">
               <NavBar />
@@ -27,7 +27,7 @@ export function App() {
               </Routes>
             </div>
           </HashRouter>
-        </RouteProvider>
+        </CourseProvider>
       </RiderTwoProvider>
     </RiderOneProvider>
   );

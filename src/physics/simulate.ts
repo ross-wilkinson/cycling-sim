@@ -1,12 +1,6 @@
 import { crankPower, mechanicalPowerOutput, powerComponents } from './power';
 import { solveGroundVelocity } from './solver';
-import type {
-  EnvironmentParams,
-  PowerComponents,
-  RiderConfig,
-  RiderPhysicalParams,
-  RiderPhysiologyParams,
-} from './types';
+import type { EnvironmentParams, PowerComponents, RiderConfig, RiderPhysicalParams, RiderPhysiologyParams } from './types';
 import { computeVO2Profile, type VO2Profile } from './vo2';
 import type { Route } from '../parsers/types';
 
@@ -29,83 +23,18 @@ function toRiderPhysiologyParams(config: RiderConfig): RiderPhysiologyParams {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Static comparison (no route file — the source app's original mode)
-// ---------------------------------------------------------------------------
-
-export interface RiderStaticResult {
-  crankPowerW: number;
-  mechanicalPowerOutputW: number;
-  velocityMs: number;
-  capped: boolean;
-  /** Infinity if velocityMs is 0 (target power unreachable/zero). */
-  finishTimeS: number;
-  vo2: VO2Profile;
-  /** Power breakdown at the solved operating point — feeds the Static Power Breakdown chart. */
-  powerComponents: PowerComponents;
-}
-
-export interface StaticComparisonResult {
-  rider1: RiderStaticResult;
-  rider2: RiderStaticResult;
-  /** Rider 2 relative to Rider 1, matching the source app's baseline convention. */
-  gains: {
-    grossEfficiencyPct: number;
-    mechanicalPowerOutputPct: number;
-    velocityPct: number;
-    /** rider1 time - rider2 time; positive means rider 2 is faster. */
-    timeSavingS: number;
-  };
-}
-
-function computeRiderStatic(config: RiderConfig): RiderStaticResult {
-  const physical = toRiderPhysicalParams(config);
-  const physiology = toRiderPhysiologyParams(config);
-
-  const crankPowerW = crankPower(physiology);
-  const mechanicalPowerOutputW = mechanicalPowerOutput(physiology, physical);
-  const solved = solveGroundVelocity(mechanicalPowerOutputW, config.environment, physical);
-  const finishTimeS = solved.velocityMs > 0 ? (config.distanceKm * 1000) / solved.velocityMs : Infinity;
-  const vo2 = computeVO2Profile(physiology.metabolicPowerW, physical.riderMassKg);
-
-  return {
-    crankPowerW,
-    mechanicalPowerOutputW,
-    velocityMs: solved.velocityMs,
-    capped: solved.capped,
-    finishTimeS,
-    powerComponents: powerComponents(solved.velocityMs, config.environment, physical),
-    vo2,
-  };
-}
-
 function percentGain(baseline: number, value: number): number {
   return baseline === 0 ? 0 : ((value - baseline) / baseline) * 100;
 }
 
-/**
- * The static (no-route) two-rider comparison — reproduces the source app's
- * "Static Analysis" table, using each rider's own manually-entered
- * environment/distance rather than a shared uploaded route.
- */
-export function simulateStaticComparison(rider1: RiderConfig, rider2: RiderConfig): StaticComparisonResult {
-  const r1 = computeRiderStatic(rider1);
-  const r2 = computeRiderStatic(rider2);
-
-  return {
-    rider1: r1,
-    rider2: r2,
-    gains: {
-      grossEfficiencyPct: percentGain(rider1.physiology.grossEfficiency, rider2.physiology.grossEfficiency),
-      mechanicalPowerOutputPct: percentGain(r1.mechanicalPowerOutputW, r2.mechanicalPowerOutputW),
-      velocityPct: percentGain(r1.velocityMs, r2.velocityMs),
-      timeSavingS: r1.finishTimeS - r2.finishTimeS,
-    },
-  };
-}
-
 // ---------------------------------------------------------------------------
-// Route head-to-head simulation
+// Route head-to-head simulation — the one simulation path. A manually-set
+// slope%/distance and an uploaded GPX/TCX/FIT file are both just a `Route`
+// (see parsers/manualRoute.ts for the former); there is no separate "static"
+// mode. Both riders always race the same shared route, but keep their own
+// wind/air-density/gravity/ride-direction (RiderConfig.conditions) — that
+// stays independent per rider on purpose, to support "same climb, different
+// conditions" comparisons.
 // ---------------------------------------------------------------------------
 
 export interface RoutePointRiderResult {
@@ -128,6 +57,9 @@ export interface RoutePointResult {
 }
 
 export interface RouteRiderSummary {
+  /** Terrain-independent — a pure function of the rider's own physiology/aero. */
+  crankPowerW: number;
+  mechanicalPowerOutputW: number;
   finishTimeS: number;
   avgVelocityMs: number;
   vo2: VO2Profile;
@@ -140,32 +72,42 @@ export interface RouteSimulationResult {
   rider2: RouteRiderSummary;
   winner: 'rider1' | 'rider2' | 'tie';
   marginS: number;
+  /** Rider 2 relative to Rider 1, matching the source app's baseline convention. */
+  gains: {
+    grossEfficiencyPct: number;
+    mechanicalPowerOutputPct: number;
+    velocityPct: number;
+    /** rider1 time - rider2 time; positive means rider 2 is faster. */
+    timeSavingS: number;
+  };
 }
 
 /**
- * Head-to-head simulation over an uploaded route: both riders hold their
- * (manually-entered) metabolic power output constant and the solver is
+ * Head-to-head simulation over a shared route (see parsers/manualRoute.ts
+ * for how a manual slope%/distance becomes exactly this same shape): both
+ * riders hold their own metabolic power output constant and the solver is
  * re-run per route point with that point's gradient substituted into each
- * rider's environment — everything else (wind, air density, gravity) comes
- * from the rider's own configured environment. This is the same
- * solveGroundVelocity + powerComponents + computeVO2Profile composition
- * simulateStaticComparison uses; only the driving loop differs.
+ * rider's own conditions — everything else (wind, air density, gravity)
+ * comes from the rider's own configured RiderConfig.conditions, which stays
+ * independent per rider by design.
  */
 export function simulateRoute(rider1: RiderConfig, rider2: RiderConfig, route: Route): RouteSimulationResult {
   const physical1 = toRiderPhysicalParams(rider1);
   const physiology1 = toRiderPhysiologyParams(rider1);
   const targetPower1 = mechanicalPowerOutput(physiology1, physical1);
+  const crankPower1 = crankPower(physiology1);
 
   const physical2 = toRiderPhysicalParams(rider2);
   const physiology2 = toRiderPhysiologyParams(rider2);
   const targetPower2 = mechanicalPowerOutput(physiology2, physical2);
+  const crankPower2 = crankPower(physiology2);
 
   let cumulativeTime1 = 0;
   let cumulativeTime2 = 0;
 
   const points: RoutePointResult[] = route.points.map((point) => {
-    const env1: EnvironmentParams = { ...rider1.environment, slopePct: point.gradientPct };
-    const env2: EnvironmentParams = { ...rider2.environment, slopePct: point.gradientPct };
+    const env1: EnvironmentParams = { ...rider1.conditions, slopePct: point.gradientPct };
+    const env2: EnvironmentParams = { ...rider2.conditions, slopePct: point.gradientPct };
 
     const solve1 = solveGroundVelocity(targetPower1, env1, physical1);
     const solve2 = solveGroundVelocity(targetPower2, env2, physical2);
@@ -210,16 +152,26 @@ export function simulateRoute(rider1: RiderConfig, rider2: RiderConfig, route: R
     points,
     totalDistanceM: route.totalDistanceM,
     rider1: {
+      crankPowerW: crankPower1,
+      mechanicalPowerOutputW: targetPower1,
       finishTimeS: cumulativeTime1,
       avgVelocityMs: avgVelocity1,
       vo2: computeVO2Profile(physiology1.metabolicPowerW, physical1.riderMassKg),
     },
     rider2: {
+      crankPowerW: crankPower2,
+      mechanicalPowerOutputW: targetPower2,
       finishTimeS: cumulativeTime2,
       avgVelocityMs: avgVelocity2,
       vo2: computeVO2Profile(physiology2.metabolicPowerW, physical2.riderMassKg),
     },
     winner,
     marginS: Math.abs(cumulativeTime1 - cumulativeTime2),
+    gains: {
+      grossEfficiencyPct: percentGain(rider1.physiology.grossEfficiency, rider2.physiology.grossEfficiency),
+      mechanicalPowerOutputPct: percentGain(targetPower1, targetPower2),
+      velocityPct: percentGain(avgVelocity1, avgVelocity2),
+      timeSavingS: cumulativeTime1 - cumulativeTime2,
+    },
   };
 }
