@@ -1,0 +1,34 @@
+import { HashRouter, Route, Routes } from 'react-router-dom';
+import { NavBar } from '../components/layout/NavBar';
+import { RiderOneProvider } from '../context/riderOneContext';
+import { RiderTwoProvider } from '../context/riderTwoContext';
+import { RouteProvider } from '../context/routeContext';
+import { AboutPage } from '../pages/AboutPage';
+import { MethodologyPage } from '../pages/MethodologyPage';
+import { SimulatorPage } from '../pages/SimulatorPage';
+
+// HashRouter, not BrowserRouter: this deploys to a GitHub Pages project
+// page. BrowserRouter there needs the classic 404.html-copies-index.html
+// workaround so a hard refresh on a deep link doesn't 404 on GitHub's
+// static server. HashRouter's #-fragment never reaches the server at all,
+// so deep links and hard refreshes just work with zero extra build steps.
+export function App() {
+  return (
+    <RiderOneProvider>
+      <RiderTwoProvider>
+        <RouteProvider>
+          <HashRouter>
+            <div className="min-h-screen bg-bg text-fg">
+              <NavBar />
+              <Routes>
+                <Route path="/" element={<SimulatorPage />} />
+                <Route path="/methodology" element={<MethodologyPage />} />
+                <Route path="/about" element={<AboutPage />} />
+              </Routes>
+            </div>
+          </HashRouter>
+        </RouteProvider>
+      </RiderTwoProvider>
+    </RiderOneProvider>
+  );
+}

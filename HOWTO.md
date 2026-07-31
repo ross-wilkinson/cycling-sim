@@ -576,3 +576,88 @@ Rider 2's component subtree shows zero renders — the automated reference-
 equality check above is a proxy for this, but seeing it directly in the
 Profiler is worth doing once to build real intuition for what "two
 independent contexts" buys you over "one context, more carefully coded."
+
+---
+
+## Milestone 6: The UI shell — routing, nav, rider panels, dark theme
+
+### `HashRouter` in practice
+
+`app/App.tsx` wraps everything in `HashRouter` from `react-router-dom`,
+with three routes (`/`, `/methodology`, `/about`) mapped to `SimulatorPage`,
+`MethodologyPage`, `AboutPage`. `NavBar.tsx` uses `NavLink`, whose render-prop
+form (`className={({isActive}) => ...}`) is how the active-tab underline
+styling is derived — no manual "which page am I on" state needed anywhere,
+the router already knows and hands it to you at the link level.
+
+### Native `<details>`/`<summary>` instead of a hand-rolled accordion
+
+`RiderParameterPanel.tsx` needed three collapsible sections (Physiology &
+Mass, Aero & Resistance, Environment) — the original R app's `bslib`
+accordion component. Rather than reach for a UI library or write
+`useState`-per-section open/closed tracking, plain HTML `<details>`/
+`<summary>` does the whole job: collapsible by default, keyboard-operable
+(Enter/Space toggles, Tab moves between them), and screen-reader-announced
+as expandable regions, all without a line of JavaScript. This is a good
+general instinct to build: before reaching for a component library or
+writing interaction-state code, check whether an native HTML element
+already does exactly what's needed — it usually handles the accessibility
+concerns better than a hand-rolled version would anyway.
+
+### One `RiderParameterPanel`, driven entirely by props
+
+`RiderParameterPanel` takes a `rider: RiderConfigContextValue` prop rather
+than calling `useRiderOneConfig()`/`useRiderTwoConfig()` itself. Both hooks
+are called once, at the top of `SimulatorPage`, and the resulting value
+objects are passed down. This means the panel component has no idea whether
+it's rendering Rider 1 or Rider 2 — it's pure UI over whatever config/setter
+bundle it's handed, which is what makes it trivial to render two of them
+side by side with only a `label`/`accentClassName` prop distinguishing them,
+and easy to unit-test in isolation later without needing to mock a specific
+context.
+
+### A real cross-file bug: `window.location` persisting across tests
+
+The very first `App.test.tsx` run had 3 of 4 tests pass and one fail in a
+confusing way — a test asserting the Simulator page's tabs existed found
+none, because the *previous* test in the same file had clicked a link to
+`/about`, and `HashRouter` reads the actual `window.location.hash`, which
+jsdom keeps around across tests within a file (each test only remounts the
+React tree via `render()`, not the browser's simulated location). The fix —
+resetting `window.location.hash = ''` in a global `beforeEach` inside
+`src/test/setupTests.ts` — is a one-line change, but the lesson generalizes:
+router tests are one of the few places a test's side effect can leak through
+something that *isn't* React state (global browser APIs), so it's worth
+deliberately resetting location/localStorage/etc. in shared test setup
+before router-aware tests become common in a codebase, not after the first
+confusing failure.
+
+### Verifying it actually renders, not just that the DOM structure is right
+
+Testing Library's queries (`getByRole`, `getByText`) prove the accessible
+DOM structure is correct, but they run in jsdom, which doesn't load
+stylesheets or compute layout — a test suite passing 100% is not proof that
+Tailwind's dark theme is actually applying, that the two-column sidebar
+layout doesn't overflow, or that nothing is silently unstyled. This
+milestone was verified an extra way: `npm run dev`, then a small
+Playwright script (`chromium.launch()` navigating a real headless Chromium
+to `localhost:5173`) took real screenshots of the Simulator, Methodology,
+and About pages and checked the browser console for errors. This isn't
+something to do after every change, but it's worth doing at least once per
+milestone that touches visual layout — it would have caught, for example, a
+Tailwind `@theme` token typo that compiled fine but rendered as an
+unstyled/black-on-black page, which no jsdom-based test could ever detect.
+
+### Try it yourself
+
+```sh
+npm test -- src/app
+npm run dev   # then open http://localhost:5173 and click around manually
+```
+
+Try resizing the browser window narrow enough to trigger the
+`lg:flex-row` → stacked-column breakpoint in `SimulatorPage`, and confirm
+the sidebar moves above the tab content rather than squeezing sideways —
+this is the "modernize + intuitive UX" objective's mobile-responsiveness
+half showing up concretely, not just a Tailwind class copied from a
+tutorial.
