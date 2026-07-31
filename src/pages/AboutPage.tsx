@@ -13,7 +13,7 @@ export function AboutPage() {
       <h1 className="mb-1.5 text-3xl font-bold tracking-tight text-fg">{ABOUT_CONTENT.name}</h1>
       <p className="mb-8 text-sm text-fg-muted">Why this app exists, and a little about me.</p>
 
-      <section className="prose-serif mb-10 flex flex-col gap-4 text-fg">
+      <section className="prose mb-10 flex flex-col gap-4 text-fg">
         {ABOUT_CONTENT.bioParagraphs.map((paragraph, i) => (
           <p key={i}>{paragraph}</p>
         ))}
@@ -21,7 +21,7 @@ export function AboutPage() {
 
       <section className="mb-10">
         <h2 className="mb-4 text-xl font-semibold text-fg">The origin story</h2>
-        <div className="prose-serif flex flex-col gap-4 text-fg">
+        <div className="prose flex flex-col gap-4 text-fg">
           {ABOUT_CONTENT.originStory.map((paragraph, i) => (
             <p key={i}>{paragraph}</p>
           ))}

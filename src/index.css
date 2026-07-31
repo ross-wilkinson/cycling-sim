@@ -6,8 +6,9 @@
  * interactive elements (buttons, links, active nav/tab, focus rings).
  * Rider 1 / Rider 2 colors are deliberately a *different* hue family from
  * the accent so "this is clickable" and "this is rider 1's data" never
- * look like the same signal. Blue/orange (not red/green) so the rider
- * pairing stays distinguishable for the common forms of color-blindness.
+ * look like the same signal. Green/orange (ColorBrewer's colorblind-safe
+ * qualitative set) so the rider pairing stays distinguishable for the
+ * common forms of color-blindness.
  */
 @theme {
   --color-bg: #0a0d13;
@@ -25,13 +26,12 @@
   --color-accent-hover: #94a1fb;
   --color-on-accent: #0a0d13;
 
-  --color-rider1: #377eb8;
-  --color-rider2: #fb923c;
+  --color-rider1: #1b9e77;
+  --color-rider2: #d95f02;
 
   --color-danger: #f87171;
 
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --font-serif: 'Newsreader', ui-serif, Georgia, serif;
 }
 
 html {
@@ -51,10 +51,11 @@ body {
 }
 
 @layer components {
-  /* Long-form reading content (About page narrative) only — everything
-     else (labels, controls, tables, charts) stays sans for UI clarity. */
-  .prose-serif {
-    font-family: var(--font-serif);
+
+  /* Long-form reading content (About page narrative) — same sans-serif as
+     the rest of the site, just with a constrained measure and looser line
+     height for readability over several paragraphs. */
+  .prose {
     max-width: 65ch;
     line-height: 1.7;
   }
@@ -86,6 +87,7 @@ body {
     color: var(--color-on-accent);
     transition: background-color 150ms ease;
   }
+
   .btn-primary:hover {
     background-color: var(--color-accent-hover);
   }
@@ -104,6 +106,7 @@ body {
       color 150ms ease,
       border-color 150ms ease;
   }
+
   .btn-secondary:hover {
     color: var(--color-fg);
     border-color: var(--color-border-strong);
@@ -121,6 +124,7 @@ body {
     text-decoration-line: underline;
     text-underline-offset: 2px;
   }
+
   .link-accent:hover {
     color: var(--color-accent-hover);
   }

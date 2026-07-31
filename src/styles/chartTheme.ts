@@ -10,8 +10,8 @@ export const CHART_COLORS = {
   tooltipBg: '#181e2a',
   tooltipBorder: '#242c3a',
 
-  rider1: '#377eb8',
-  rider2: '#fb923c',
+  rider1: '#1b9e77',
+  rider2: '#d95f02',
 
   // Fixed categorical palette for the power-component breakdown charts.
   // These identify a physical quantity (aero drag, rolling resistance,
@@ -19,7 +19,7 @@ export const CHART_COLORS = {
   // regardless of which rider's data is being viewed.
   aero: '#38bdf8',
   rollingResistance: '#fbbf24',
-  wheelBearing: '#a78bfa',
+  wheelBearing: '#7570b3',
   gravity: '#fb7185',
 
   timeGap: '#facc15',
