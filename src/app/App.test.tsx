@@ -27,7 +27,7 @@ describe('App', () => {
 
     await user.click(screen.getByRole('link', { name: /^about$/i }));
 
-    expect(screen.getByRole('heading', { name: /^about$/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /ross wilkinson/i })).toBeInTheDocument();
   });
 
   it('switches simulator tabs on click', async () => {

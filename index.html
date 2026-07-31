@@ -13,6 +13,15 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Newsreader:wght@400;600&display=swap"
     />
     <title>Metabolic Cycling Performance Simulator</title>
+    <!--
+      Loaded as a plain global script, not an ES/CJS import, so it never
+      passes through esbuild's JS parser/transform — esbuild corrupts a
+      specific regex in katex's tokenizer that uses raw UTF-16 surrogate
+      boundary escapes (\uD800-\uDFFF, deliberately used individually in a
+      non-Unicode-flag regex, not as valid pairs). See vite.config.ts and
+      HOWTO.md Milestone 10 for the full diagnosis.
+    -->
+    <script src="./vendor/katex.min.js"></script>
   </head>
   <body>
     <div id="root"></div>

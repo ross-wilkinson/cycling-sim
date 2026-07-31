@@ -971,3 +971,149 @@ described above, watch the Actions tab for the first run — if it goes red,
 it'll be on one of the four steps above, and you'll already know from this
 milestone's local checks that it isn't a missing-dependency or build-config
 problem, which narrows the search a lot.
+
+---
+
+## Milestone 10: Content, polish, and a genuine bundler bug
+
+### Methodology and About pages
+
+`MethodologyPage` ports the source app's glossary and equations, adds a
+References section that was simply missing before (see below), and turns
+the three "Comparison Ideas" from prose into one-click presets — clicking
+"Load this preset" dispatches `LOAD_PRESET` into both rider contexts
+(Milestone 5's reducer) and navigates to the Simulator via `useNavigate`, so
+reading about an idea and trying it are one click apart instead of requiring
+manual data entry. `AboutPage` rewrites the origin story fully past-tense
+and pulls bio content from the site owner's resume (Google role explicitly
+written as past — it ended December 2025, not current — see
+`context/aboutContent.ts` for the single place this content lives). The
+LinkedIn link stays a marked placeholder pending the real URL — never guess
+one of these.
+
+### A citation gap the source app had, closed (partially)
+
+The source app's equations page cites Martin et al. (1998) for the power
+model and Péronnet & Massicotte (1991) for the metabolic-power→VO2
+conversion — but the 90% "fractional utilization of VO2max" assumption used
+to back out estimated VO2max was never cited at all. The new References
+section adds candidate citations for that gap (Péronnet & Thibault 1989;
+Coyle et al. 1988), explicitly labeled as proposals for the site owner (a
+PhD exercise physiologist) to confirm or replace — not asserted as verified
+fact. When you don't have the authority to assert something as settled,
+say so in the UI rather than presenting a guess with false confidence.
+
+### A real, non-obvious bundler bug: esbuild corrupting KaTeX
+
+This deserves its own section because of how long it took to actually
+isolate, and because every intermediate hypothesis was wrong in an
+instructive way. The initial symptom: every equation on the Methodology
+page rendered with random red, broken-looking fragments — `\theta` showed
+as a red "\t" followed by literal "heta" text, `\tan`/`\times`/`\tfrac`/
+`\text`/`\quad` similarly broken, while `\cos`/`\sin`/`\rho`/`\pi` looked
+fine.
+
+**Hypothesis 1 (wrong): JS string-escape corruption.** `\t`, `\r`, etc. are
+real JS escape sequences — a first instinct was that writing LaTeX inside
+a plain JSX string attribute let TypeScript's compiler interpret `\theta`
+as an actual TAB character followed by literal "heta". The fix seemed to
+be `String.raw` template literals. Applying it changed nothing.
+
+**Verifying instead of re-guessing**: rather than trying a third fix
+blind, the actual runtime string was inspected directly —
+`console.log(m.length, m.indexOf('theta'))` compared against hand-computed
+expected values, confirmed byte-for-byte correct. This ruled out the
+project's own source code entirely and redirected the investigation into
+the dependency itself, which is the right move whenever you can pin down
+that "my input is provably correct but the output is wrong" — the bug has
+to be downstream.
+
+**Hypothesis 2 (wrong): a react-katex/katex version mismatch.**
+`react-katex` bundles its own nested `katex@0.16.47`, separate from this
+project's top-level `katex@0.18.1` used for the CSS import. Both, called
+directly via a small Node script (bypassing the app entirely), rendered
+`\theta` perfectly — ruling out both a version mismatch and, more
+importantly, ruling out KaTeX itself as buggy. The exact same full
+equation string, run directly through either katex version, produced
+correct output every time. Sequential multiple calls (in case of shared
+mutable regex state between renders) were also tested and fine.
+
+**Narrowing to the bundler specifically**: since direct Node calls to
+katex worked but the browser-rendered app didn't, the served bundle was
+inspected directly (`curl`-ing Vite's dep-optimizer output). It contained
+literal Unicode replacement characters (`�`) exactly where katex's
+tokenizer regex uses raw UTF-16 surrogate-boundary escapes
+(`\uD800`-`\uDFFF`, used deliberately as individual boundary values in a
+non-Unicode-flag character class — a valid, if unusual, regex technique
+for matching astral-plane characters without the `u` flag). This is the
+class of value that has **no valid standalone Unicode codepoint** — a lone
+surrogate half only means something paired with its other half. esbuild is
+written in Go, whose strings are UTF-8 internally; decoding a lone
+surrogate escape into an internal representation and then re-encoding it
+back out as UTF-8 has no valid encoding, and appears to fall back to the
+Unicode replacement character. Confirmed as bundler-wide, not minification-
+specific, by testing both Vite's dev server (esbuild dep pre-bundling) and
+a full production build (Rollup + esbuild-based minification by default) —
+both broken identically. Disabling minification for the dep pre-bundle
+step, and separately trying `charset: 'utf8'`, changed nothing — the
+corruption happens during esbuild's *parse*, not a separate minify pass.
+
+**The fix that actually worked**: stop asking any JS bundler to process
+katex's file at all. `public/vendor/katex.min.js` is a copy of katex's own
+published UMD build, loaded via a plain `<script>` tag in `index.html` —
+browsers execute this without any parse/re-serialize step from a bundler,
+so the file's bytes reach the JS engine completely unmodified.
+`src/components/common/BlockMath.tsx` is a ~10-line replacement for
+`react-katex`'s `BlockMath`, calling `window.katex.renderToString` directly
+instead of importing `katex` as a module. `react-katex` and the `katex` JS
+import were removed entirely (the CSS import, `katex/dist/katex.min.css`,
+is untouched — CSS goes through a completely different pipeline and was
+never affected).
+
+**One more real bug surfaced while writing the regression test for
+this**: `src/test/setupTests.ts` needed the same `window.katex` global for
+tests. The obvious approach — `require('../../public/vendor/katex.min.js')`
+via `createRequire` — returned an empty `{}` object instead of the katex
+API. Cause: this project's `package.json` has `"type": "module"`, and
+under that setting, Node's `require()` of a plain `.js` file (not `.cjs`)
+goes through Node's own ESM/CJS interop layer, which — for this
+particular UMD wrapper shape — produced an empty synthetic module rather
+than the real `module.exports` value. Renaming the file to `.cjs` fixed
+`require()`, but was reverted: GitHub Pages' static server determines
+Content-Type by file extension, and `.cjs` isn't a universally-recognized
+JavaScript MIME type, which is a real (if classic-script-lenient) risk not
+worth taking for a file that has to load correctly on a host this project
+doesn't control. The actual fix: `node:vm`'s `runInThisContext`, which
+evaluates the file's source as a bare top-level script with no module
+wrapper at all — no `exports`/`module`/`define` in scope, exactly matching
+what a real `<script>` tag provides — so the UMD wrapper's browser-fallback
+branch runs correctly in both the test environment and the real page.
+
+**`BlockMath.test.tsx` is a regression test for the original bug**,
+rendering `\theta`/`\tan`/`\times`/`\quad`/`\rho`/`\cos` and a full
+multi-command equation, asserting no `mathcolor` error-styling appears in
+the output. Without this test, a well-intentioned future refactor (e.g.
+"let's just import katex properly, the vendor-script thing looks hacky")
+would silently reintroduce the exact bug this milestone spent the most
+time on.
+
+**The general lesson, worth carrying forward past this specific bug**:
+when a fix doesn't work, re-verify your own inputs before reaching for a
+second fix — and when several plausible-sounding hypotheses all turn out
+false, that's a sign the bug is one layer further away than you think
+(in this case: not the source string, not React, not react-katex's version,
+not minification specifically — the bundler's fundamental JS parser, which
+almost nobody would guess first, and which nobody using katex with a
+Unicode-safe consuming environment would ever hit).
+
+### Try it yourself
+
+```sh
+npm test -- src/components/common/BlockMath.test.tsx
+npm run build && npm run preview   # confirm the fix holds in a real production build too
+```
+
+Try temporarily reverting `BlockMath.tsx` to use `react-katex` instead
+(`import { BlockMath } from 'react-katex'`) and re-running the test file —
+watching it fail is a good way to confirm the regression test actually
+tests something, not just that it passes today.
