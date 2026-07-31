@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Area, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CHART_COLORS } from '../../styles/chartTheme';
 import type { RoutePointResult } from '../../physics/simulate';
 
 interface ElevationTimeGapChartProps {
@@ -29,30 +30,42 @@ export function ElevationTimeGapChart({ points }: ElevationTimeGapChartProps) {
         <XAxis
           dataKey="distanceKm"
           type="number"
-          tick={{ fill: '#8b949e' }}
-          label={{ value: 'Distance (km)', position: 'insideBottom', offset: -5, fill: '#8b949e' }}
+          tick={{ fill: CHART_COLORS.axis }}
+          label={{ value: 'Distance (km)', position: 'insideBottom', offset: -5, fill: CHART_COLORS.axis }}
         />
         <YAxis
           yAxisId="gap"
-          tick={{ fill: '#8b949e' }}
-          label={{ value: 'Time Gap (s), + = Rider 2 ahead', angle: -90, position: 'insideLeft', fill: '#8b949e' }}
+          tick={{ fill: CHART_COLORS.axis }}
+          label={{
+            value: 'Time Gap (s), + = Rider 2 ahead',
+            angle: -90,
+            position: 'insideLeft',
+            fill: CHART_COLORS.axis,
+          }}
         />
         <YAxis
           yAxisId="elevation"
           orientation="right"
-          tick={{ fill: '#8b949e' }}
-          label={{ value: 'Elevation (m)', angle: 90, position: 'insideRight', fill: '#8b949e' }}
+          tick={{ fill: CHART_COLORS.axis }}
+          label={{ value: 'Elevation (m)', angle: 90, position: 'insideRight', fill: CHART_COLORS.axis }}
         />
-        <Tooltip contentStyle={{ background: '#161b22', border: '1px solid #30363d' }} />
+        <Tooltip contentStyle={{ background: CHART_COLORS.tooltipBg, border: `1px solid ${CHART_COLORS.tooltipBorder}` }} />
         <Legend />
         <Area
           yAxisId="elevation"
           dataKey="elevationSmoothedM"
           name="Elevation"
-          fill="rgba(48,54,61,0.4)"
-          stroke="#8b949e"
+          fill={CHART_COLORS.elevationFill}
+          stroke={CHART_COLORS.elevationStroke}
         />
-        <Line yAxisId="gap" dataKey="timeGapS" name="Time Gap (s)" stroke="#f2cc60" strokeWidth={3} dot={false} />
+        <Line
+          yAxisId="gap"
+          dataKey="timeGapS"
+          name="Time Gap (s)"
+          stroke={CHART_COLORS.timeGap}
+          strokeWidth={3}
+          dot={false}
+        />
       </ComposedChart>
     </ResponsiveContainer>
   );

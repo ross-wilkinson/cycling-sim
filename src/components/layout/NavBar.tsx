@@ -3,14 +3,14 @@ import { NavLink } from 'react-router-dom';
 
 const linkClassName = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-1.5 border-b-2 px-1 py-1 text-sm font-semibold transition-colors ${
-    isActive ? 'border-rider1 text-rider1' : 'border-transparent text-fg-muted hover:text-fg'
+    isActive ? 'border-accent text-accent' : 'border-transparent text-fg-muted hover:text-fg'
   }`;
 
 export function NavBar() {
   return (
     <header className="border-b border-border bg-surface">
-      <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-6 px-4 py-3">
-        <span className="font-sans text-sm font-bold text-fg">Metabolic Cycling Performance</span>
+      <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-6 px-4 py-3.5">
+        <span className="text-base font-bold tracking-tight text-fg">Metabolic Cycling Performance</span>
         <div className="flex gap-5">
           <NavLink to="/" end className={linkClassName}>
             <Activity size={16} aria-hidden="true" />

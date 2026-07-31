@@ -9,19 +9,19 @@ function iconFor(label: string) {
 
 export function AboutPage() {
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6">
-      <h1 className="mb-1 font-sans text-2xl font-bold text-fg">{ABOUT_CONTENT.name}</h1>
-      <p className="mb-6 text-sm text-fg-muted">Why this app exists, and a little about me.</p>
+    <div className="mx-auto max-w-3xl px-4 py-10">
+      <h1 className="mb-1.5 text-3xl font-bold tracking-tight text-fg">{ABOUT_CONTENT.name}</h1>
+      <p className="mb-8 text-sm text-fg-muted">Why this app exists, and a little about me.</p>
 
-      <section className="mb-8 flex flex-col gap-3 text-sm text-fg">
+      <section className="prose-serif mb-10 flex flex-col gap-4 text-fg">
         {ABOUT_CONTENT.bioParagraphs.map((paragraph, i) => (
           <p key={i}>{paragraph}</p>
         ))}
       </section>
 
-      <section className="mb-8">
-        <h2 className="mb-3 font-sans text-lg font-semibold text-fg">The origin story</h2>
-        <div className="flex flex-col gap-3 text-sm text-fg">
+      <section className="mb-10">
+        <h2 className="mb-4 text-xl font-semibold text-fg">The origin story</h2>
+        <div className="prose-serif flex flex-col gap-4 text-fg">
           {ABOUT_CONTENT.originStory.map((paragraph, i) => (
             <p key={i}>{paragraph}</p>
           ))}
@@ -29,18 +29,18 @@ export function AboutPage() {
       </section>
 
       <section>
-        <h2 className="mb-3 font-sans text-lg font-semibold text-fg">Get in touch</h2>
-        <ul className="flex flex-col gap-2 text-sm">
+        <h2 className="mb-4 text-xl font-semibold text-fg">Get in touch</h2>
+        <ul className="flex flex-col gap-2.5 text-sm">
           {ABOUT_CONTENT.contactLinks.map((link) => {
             const Icon = iconFor(link.label);
             const isExternal = !link.url.startsWith('mailto:');
             return (
               <li key={link.label} className="flex items-center gap-2">
-                <Icon size={16} className="text-fg-muted" aria-hidden="true" />
+                <Icon size={16} className="text-fg-subtle" aria-hidden="true" />
                 <a
                   href={link.url}
                   {...(isExternal ? { target: '_blank', rel: 'noreferrer' } : {})}
-                  className="text-rider1 underline"
+                  className="link-accent"
                 >
                   {link.label}
                 </a>

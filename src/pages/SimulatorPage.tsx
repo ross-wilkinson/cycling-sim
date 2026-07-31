@@ -20,10 +20,10 @@ export function SimulatorPage() {
   const [activeTab, setActiveTab] = useState<SimulatorTab>('route');
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 lg:flex-row">
-      <aside className="flex flex-col gap-6 lg:w-[420px] lg:shrink-0">
+    <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-8 lg:flex-row lg:gap-10">
+      <aside className="flex flex-col gap-6 lg:w-[400px] lg:shrink-0">
         <div>
-          <h2 className="mb-1 font-sans text-base font-semibold text-fg">Parameters</h2>
+          <h2 className="mb-1.5 text-lg font-semibold text-fg">Parameters</h2>
           <p className="text-sm text-fg-muted">
             Adjust each rider&apos;s mechanical and physiological inputs to dynamically simulate performance.
           </p>
@@ -43,9 +43,9 @@ export function SimulatorPage() {
               role="tab"
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold transition-colors ${
+              className={`-mb-px border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors ${
                 activeTab === tab.id
-                  ? 'border-rider1 text-rider1'
+                  ? 'border-accent text-accent'
                   : 'border-transparent text-fg-muted hover:text-fg'
               }`}
             >
@@ -54,7 +54,7 @@ export function SimulatorPage() {
           ))}
         </div>
 
-        <div className="pt-4" role="tabpanel">
+        <div className="pt-6" role="tabpanel">
           {activeTab === 'route' && <RouteSimulationTab rider1={rider1} rider2={rider2} />}
           {activeTab === 'static-analysis' && <StaticAnalysisTab rider1={rider1} rider2={rider2} />}
           {activeTab === 'static-breakdown' && <StaticBreakdownTab rider1={rider1} rider2={rider2} />}

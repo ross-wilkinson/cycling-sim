@@ -48,21 +48,21 @@ export function StaticComparisonTable({ result, rider1Label, rider2Label }: Stat
   ];
 
   return (
-    <div className="overflow-x-auto">
+    <div className="card overflow-x-auto p-4">
       <table className="w-full border-collapse text-sm">
         <thead>
-          <tr className="border-b border-border text-left text-fg-muted">
-            <th className="py-2 pr-4 font-sans font-semibold">Metric</th>
-            <th className="py-2 pr-4 font-sans font-semibold text-rider1">{rider1Label}</th>
-            <th className="py-2 font-sans font-semibold text-rider2">{rider2Label}</th>
+          <tr className="border-b border-border text-left">
+            <th className="label-caption py-2 pr-4">Metric</th>
+            <th className="label-caption py-2 pr-4 text-rider1">{rider1Label}</th>
+            <th className="label-caption py-2 text-rider2">{rider2Label}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map(([label, v1, v2]) => (
-            <tr key={label} className="border-b border-border/50">
-              <td className="py-2 pr-4 text-fg-muted">{label}</td>
-              <td className="py-2 pr-4 text-fg">{v1}</td>
-              <td className="py-2 text-fg">{v2}</td>
+            <tr key={label} className="border-b border-border/60 last:border-0">
+              <td className="py-2.5 pr-4 text-fg-muted">{label}</td>
+              <td className="py-2.5 pr-4 font-medium text-fg">{v1}</td>
+              <td className="py-2.5 font-medium text-fg">{v2}</td>
             </tr>
           ))}
         </tbody>

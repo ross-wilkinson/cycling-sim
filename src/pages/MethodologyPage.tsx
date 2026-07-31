@@ -70,34 +70,25 @@ export function MethodologyPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6">
-      <h1 className="mb-2 font-sans text-2xl font-bold text-fg">Under the Hood</h1>
-      <p className="mb-8 text-sm text-fg-muted">
+    <div className="mx-auto max-w-3xl px-4 py-10">
+      <h1 className="mb-2 text-3xl font-bold tracking-tight text-fg">Under the Hood</h1>
+      <p className="mb-10 max-w-[65ch] text-sm text-fg-muted">
         A glossary of the terms and equations used, plus some comparison ideas to try. Most of the terms and
         equations below come from{' '}
-        <a
-          href="https://doi.org/10.1123/jab.14.3.276"
-          target="_blank"
-          rel="noreferrer"
-          className="text-rider1 underline"
-        >
+        <a href="https://doi.org/10.1123/jab.14.3.276" target="_blank" rel="noreferrer" className="link-accent">
           Martin et al. (1998)
         </a>
         .
       </p>
 
-      <section className="mb-10">
-        <h2 className="mb-4 font-sans text-lg font-semibold text-fg">Comparison Ideas</h2>
+      <section className="mb-12">
+        <h2 className="mb-4 text-xl font-semibold text-fg">Comparison Ideas</h2>
         <div className="flex flex-col gap-4">
           {COMPARISON_IDEAS.map((idea) => (
-            <div key={idea.id} className="rounded-lg border border-border bg-surface p-4">
-              <h3 className="mb-1 font-sans text-sm font-semibold text-fg">{idea.title}</h3>
+            <div key={idea.id} className="card p-4">
+              <h3 className="mb-1 text-sm font-semibold text-fg">{idea.title}</h3>
               <p className="mb-3 text-sm text-fg-muted">{idea.prompt}</p>
-              <button
-                type="button"
-                onClick={() => loadIdea(idea.rider1, idea.rider2)}
-                className="rounded-md bg-rider1 px-3 py-1.5 text-sm font-semibold text-bg"
-              >
+              <button type="button" onClick={() => loadIdea(idea.rider1, idea.rider2)} className="btn-primary">
                 Load this preset
               </button>
             </div>
@@ -105,20 +96,20 @@ export function MethodologyPage() {
         </div>
       </section>
 
-      <section className="mb-10">
-        <h2 className="mb-4 font-sans text-lg font-semibold text-fg">Glossary</h2>
-        <dl className="flex flex-col gap-3">
+      <section className="mb-12">
+        <h2 className="mb-4 text-xl font-semibold text-fg">Glossary</h2>
+        <dl className="flex flex-col gap-3.5">
           {GLOSSARY.map((entry) => (
             <div key={entry.term}>
-              <dt className="font-sans text-sm font-semibold text-fg">{entry.term}</dt>
-              <dd className="text-sm text-fg-muted">{entry.definition}</dd>
+              <dt className="text-sm font-semibold text-fg">{entry.term}</dt>
+              <dd className="max-w-[65ch] text-sm text-fg-muted">{entry.definition}</dd>
             </div>
           ))}
         </dl>
       </section>
 
-      <section className="mb-10">
-        <h2 className="mb-4 font-sans text-lg font-semibold text-fg">Calculations</h2>
+      <section className="mb-12">
+        <h2 className="mb-4 text-xl font-semibold text-fg">Calculations</h2>
         <div className="flex flex-col gap-4 text-sm text-fg-muted">
           <div>
             <p className="mb-1 text-fg">Power related to aerodynamic resistance:</p>
@@ -154,29 +145,24 @@ export function MethodologyPage() {
       </section>
 
       <section>
-        <h2 className="mb-4 font-sans text-lg font-semibold text-fg">References</h2>
+        <h2 className="mb-4 text-xl font-semibold text-fg">References</h2>
         <ul className="list-disc space-y-2 pl-5 text-sm text-fg-muted">
           <li>
             Martin, J. C., Milliken, D. L., Cobb, J. E., McFadden, K. L., &amp; Coggan, A. R. (1998). Validation of a
             mathematical model for road cycling power.{' '}
-            <a href="https://doi.org/10.1123/jab.14.3.276" target="_blank" rel="noreferrer" className="text-rider1 underline">
+            <a href="https://doi.org/10.1123/jab.14.3.276" target="_blank" rel="noreferrer" className="link-accent">
               Journal of Applied Biomechanics, 14(3), 276–291.
             </a>{' '}
             — source of the power equations above.
           </li>
           <li>
             Péronnet, F., &amp; Massicotte, D. (1991). Table of nonprotein respiratory quotient: an update.{' '}
-            <a
-              href="https://www.researchgate.net/publication/21510946"
-              target="_blank"
-              rel="noreferrer"
-              className="text-rider1 underline"
-            >
+            <a href="https://www.researchgate.net/publication/21510946" target="_blank" rel="noreferrer" className="link-accent">
               Canadian Journal of Sport Sciences, 16(1), 23–29.
             </a>{' '}
             — source of the metabolic-power-to-VO2 conversion constant (348.67).
           </li>
-          <li className="rounded-md border border-dashed border-border p-3">
+          <li className="rounded-md border border-dashed border-border p-3.5">
             <strong className="text-fg">Fractional utilization of VO2max (the 90% assumption above) — needs review.</strong>{' '}
             The source app used a fixed 90% intensity fraction to back out estimated VO2max from sustained relative
             VO2, without citing a source. Candidate references for a ~35–40 minute effort like the Alpe d&apos;Huez

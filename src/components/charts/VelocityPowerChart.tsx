@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { buildVelocityPowerCurve } from './velocityPowerCurve';
+import { CHART_COLORS } from '../../styles/chartTheme';
 import type { RiderPhysicalParams, EnvironmentParams } from '../../physics/types';
 
 interface RiderCurveInput {
@@ -45,22 +46,22 @@ export function VelocityPowerChart({ rider1, rider2 }: VelocityPowerChartProps) 
   return (
     <ResponsiveContainer width="100%" height={380}>
       <LineChart data={data} margin={{ top: 10, right: 20, bottom: 30, left: 10 }}>
-        <CartesianGrid stroke="#30363d" />
+        <CartesianGrid stroke={CHART_COLORS.grid} />
         <XAxis
           dataKey="v"
           type="number"
           domain={[0, vMax]}
           tickFormatter={(value: number) => value.toFixed(1)}
-          tick={{ fill: '#8b949e' }}
-          label={{ value: 'Ground Velocity (m/s)', position: 'bottom', offset: 0, fill: '#8b949e' }}
+          tick={{ fill: CHART_COLORS.axis }}
+          label={{ value: 'Ground Velocity (m/s)', position: 'bottom', offset: 0, fill: CHART_COLORS.axis }}
         />
         <YAxis
           tickFormatter={(value: number) => value.toFixed(0)}
-          tick={{ fill: '#8b949e' }}
+          tick={{ fill: CHART_COLORS.axis }}
           width={60}
-          label={{ value: 'Power (W)', angle: -90, position: 'insideLeft', fill: '#8b949e' }}
+          label={{ value: 'Power (W)', angle: -90, position: 'insideLeft', fill: CHART_COLORS.axis }}
         />
-        <Tooltip contentStyle={{ background: '#161b22', border: '1px solid #30363d' }} />
+        <Tooltip contentStyle={{ background: CHART_COLORS.tooltipBg, border: `1px solid ${CHART_COLORS.tooltipBorder}` }} />
         <Legend verticalAlign="top" />
         <Line type="monotone" dataKey="rider1Power" name={rider1.label} stroke={rider1.color} dot={false} strokeWidth={2} />
         <Line type="monotone" dataKey="rider2Power" name={rider2.label} stroke={rider2.color} dot={false} strokeWidth={2} />

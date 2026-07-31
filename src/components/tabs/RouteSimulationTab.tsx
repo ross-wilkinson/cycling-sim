@@ -60,13 +60,13 @@ export function RouteSimulationTab({ rider1, rider2 }: RouteSimulationTabProps) 
           <RouteKpiCards result={result} />
 
           <div>
-            <h3 className="mb-2 font-sans text-sm font-semibold text-fg">Elevation &amp; Time Gap</h3>
+            <h3 className="mb-2 text-base font-semibold text-fg">Elevation &amp; Time Gap</h3>
             <ElevationTimeGapChart points={result.points} />
           </div>
 
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="font-sans text-sm font-semibold text-fg">Localized Power Demands</h3>
+              <h3 className="text-base font-semibold text-fg">Localized Power Demands</h3>
               <div className="flex gap-1 text-sm" role="tablist" aria-label="Power breakdown rider">
                 {(['rider1', 'rider2'] as const).map((r) => (
                   <button
@@ -88,14 +88,14 @@ export function RouteSimulationTab({ rider1, rider2 }: RouteSimulationTabProps) 
                 ))}
               </div>
             </div>
-            <PowerBreakdownChart
-              points={result.points}
-              rider={powerViewRider}
-              color={powerViewRider === 'rider1' ? '#58a6ff' : '#3fb950'}
-            />
+            <PowerBreakdownChart points={result.points} rider={powerViewRider} />
           </div>
 
-          <button type="button" onClick={clear} className="self-start text-xs text-fg-muted underline hover:text-fg">
+          <button
+            type="button"
+            onClick={clear}
+            className="self-start text-xs text-fg-muted underline decoration-fg-subtle underline-offset-2 hover:text-fg"
+          >
             Clear route
           </button>
         </>

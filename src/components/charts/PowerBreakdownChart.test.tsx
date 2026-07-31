@@ -36,7 +36,7 @@ describe('PowerBreakdownChart', () => {
     // the mixed-sign case stackOffset="sign" exists to handle.
     const points = [makePoint(0, 150), makePoint(100, 150), makePoint(200, -150), makePoint(300, -150)];
 
-    const { container } = render(<PowerBreakdownChart points={points} rider="rider1" color="#58a6ff" />);
+    const { container } = render(<PowerBreakdownChart points={points} rider="rider1" />);
 
     const paths = Array.from(container.querySelectorAll('.recharts-area-area, .recharts-area-curve'));
     expect(paths.length).toBeGreaterThan(0);
@@ -49,7 +49,7 @@ describe('PowerBreakdownChart', () => {
 
   it('renders for an all-positive (pure climb) route without error', () => {
     const points = [makePoint(0, 50), makePoint(100, 60), makePoint(200, 70)];
-    const { container } = render(<PowerBreakdownChart points={points} rider="rider2" color="#3fb950" />);
+    const { container } = render(<PowerBreakdownChart points={points} rider="rider2" />);
     expect(container.querySelector('svg')).toBeInTheDocument();
   });
 });

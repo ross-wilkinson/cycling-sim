@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CHART_COLORS } from '../../styles/chartTheme';
 import type { PowerComponents } from '../../physics/types';
 
 interface RiderBreakdownInput {
@@ -45,10 +46,13 @@ export function StaticBreakdownChart({ rider1, rider2 }: StaticBreakdownChartPro
   return (
     <ResponsiveContainer width="100%" height={350}>
       <BarChart data={data} margin={{ top: 10, right: 20, bottom: 10, left: 0 }}>
-        <CartesianGrid stroke="#30363d" />
-        <XAxis dataKey="name" tick={{ fill: '#8b949e', fontSize: 12 }} />
-        <YAxis tick={{ fill: '#8b949e' }} label={{ value: 'Power (W)', angle: -90, position: 'insideLeft', fill: '#8b949e' }} />
-        <Tooltip contentStyle={{ background: '#161b22', border: '1px solid #30363d' }} />
+        <CartesianGrid stroke={CHART_COLORS.grid} />
+        <XAxis dataKey="name" tick={{ fill: CHART_COLORS.axis, fontSize: 12 }} />
+        <YAxis
+          tick={{ fill: CHART_COLORS.axis }}
+          label={{ value: 'Power (W)', angle: -90, position: 'insideLeft', fill: CHART_COLORS.axis }}
+        />
+        <Tooltip contentStyle={{ background: CHART_COLORS.tooltipBg, border: `1px solid ${CHART_COLORS.tooltipBorder}` }} />
         <Legend />
         <Bar dataKey={rider1.label} fill={rider1.color} />
         <Bar dataKey={rider2.label} fill={rider2.color} />

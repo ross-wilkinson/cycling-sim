@@ -20,8 +20,8 @@ export function RouteFileDropzone({ onFileSelected, onLoadExample, status, error
 
   return (
     <div
-      className={`rounded-lg border-2 border-dashed p-8 text-center transition-colors ${
-        isDragActive ? 'border-rider1 bg-surface' : 'border-border'
+      className={`rounded-lg border-2 border-dashed p-10 text-center transition-colors ${
+        isDragActive ? 'border-accent bg-surface' : 'border-border'
       }`}
       onDragOver={(event) => {
         event.preventDefault();
@@ -34,22 +34,14 @@ export function RouteFileDropzone({ onFileSelected, onLoadExample, status, error
         handleFiles(event.dataTransfer.files);
       }}
     >
-      <UploadCloud className="mx-auto mb-3 text-fg-muted" size={32} aria-hidden="true" />
-      <p className="mb-1 font-sans text-sm font-semibold text-fg">Upload a route file</p>
-      <p className="mb-4 text-xs text-fg-muted">GPX, TCX, or FIT — drop it here, or:</p>
+      <UploadCloud className="mx-auto mb-3 text-fg-subtle" size={32} aria-hidden="true" />
+      <p className="mb-1 text-base font-semibold text-fg">Upload a route file</p>
+      <p className="mb-5 text-sm text-fg-muted">GPX, TCX, or FIT — drop it here, or:</p>
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          className="rounded-md bg-rider1 px-3 py-1.5 text-sm font-semibold text-bg"
-        >
+        <button type="button" onClick={() => inputRef.current?.click()} className="btn-primary">
           Choose file
         </button>
-        <button
-          type="button"
-          onClick={onLoadExample}
-          className="rounded-md border border-border px-3 py-1.5 text-sm font-semibold text-fg-muted hover:text-fg"
-        >
+        <button type="button" onClick={onLoadExample} className="btn-secondary">
           Try an example route
         </button>
       </div>

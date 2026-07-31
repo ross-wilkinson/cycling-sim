@@ -1,5 +1,6 @@
 import { StaticBreakdownChart } from '../charts/StaticBreakdownChart';
 import { useStaticComparison } from '../../hooks/useSimulationResults';
+import { CHART_COLORS } from '../../styles/chartTheme';
 import type { RiderConfigContextValue } from '../../context/riderConfigContext';
 
 interface StaticBreakdownTabProps {
@@ -12,8 +13,8 @@ export function StaticBreakdownTab({ rider1, rider2 }: StaticBreakdownTabProps) 
 
   return (
     <StaticBreakdownChart
-      rider1={{ label: 'Rider 1', color: '#58a6ff', components: result.rider1.powerComponents }}
-      rider2={{ label: 'Rider 2', color: '#3fb950', components: result.rider2.powerComponents }}
+      rider1={{ label: 'Rider 1', color: CHART_COLORS.rider1, components: result.rider1.powerComponents }}
+      rider2={{ label: 'Rider 2', color: CHART_COLORS.rider2, components: result.rider2.powerComponents }}
     />
   );
 }

@@ -17,9 +17,9 @@ interface KpiCardProps {
 
 function KpiCard({ label, value, sub, accentClassName }: KpiCardProps) {
   return (
-    <div className="rounded-lg border border-border bg-surface-alt p-4">
-      <p className="text-xs font-semibold uppercase tracking-wide text-fg-muted">{label}</p>
-      <p className={`mt-1 font-sans text-2xl font-bold ${accentClassName}`}>{value}</p>
+    <div className="card bg-surface-alt p-4">
+      <p className="label-caption">{label}</p>
+      <p className={`mt-1.5 text-2xl font-bold tracking-tight ${accentClassName}`}>{value}</p>
       <p className="mt-1 text-xs text-fg-muted">{sub}</p>
     </div>
   );

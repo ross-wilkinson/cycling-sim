@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 import { Area, AreaChart, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CHART_COLORS } from '../../styles/chartTheme';
 import type { RoutePointResult } from '../../physics/simulate';
 
 interface PowerBreakdownChartProps {
   points: RoutePointResult[];
   rider: 'rider1' | 'rider2';
-  color: string;
 }
 
 /**
@@ -20,8 +20,12 @@ interface PowerBreakdownChartProps {
  * rendered path geometry on mixed-sign data) and visually once real route
  * data exists to feed it (see HOWTO.md Milestones 7-8) — not assumed from
  * documentation alone.
+ *
+ * Colors are a fixed category palette (aero/rolling/wheel-bearing/gravity),
+ * not tied to the selected rider — this chart shows one rider's breakdown
+ * at a time, so color here identifies a physical quantity, not a rider.
  */
-export function PowerBreakdownChart({ points, rider, color }: PowerBreakdownChartProps) {
+export function PowerBreakdownChart({ points, rider }: PowerBreakdownChartProps) {
   const data = useMemo(
     () =>
       points.map((point) => {
@@ -43,17 +47,26 @@ export function PowerBreakdownChart({ points, rider, color }: PowerBreakdownChar
         <XAxis
           dataKey="distanceKm"
           type="number"
-          tick={{ fill: '#8b949e' }}
-          label={{ value: 'Distance (km)', position: 'insideBottom', offset: -5, fill: '#8b949e' }}
+          tick={{ fill: CHART_COLORS.axis }}
+          label={{ value: 'Distance (km)', position: 'insideBottom', offset: -5, fill: CHART_COLORS.axis }}
         />
-        <YAxis tick={{ fill: '#8b949e' }} label={{ value: 'Power (W)', angle: -90, position: 'insideLeft', fill: '#8b949e' }} />
-        <Tooltip contentStyle={{ background: '#161b22', border: '1px solid #30363d' }} />
+        <YAxis
+          tick={{ fill: CHART_COLORS.axis }}
+          label={{ value: 'Power (W)', angle: -90, position: 'insideLeft', fill: CHART_COLORS.axis }}
+        />
+        <Tooltip contentStyle={{ background: CHART_COLORS.tooltipBg, border: `1px solid ${CHART_COLORS.tooltipBorder}` }} />
         <Legend />
-        <ReferenceLine y={0} stroke="#30363d" />
-        <Area dataKey="wheelBearingW" stackId="power" name="Wheel Bearing" fill="#8957e5" stroke="none" />
-        <Area dataKey="rollingResistanceW" stackId="power" name="Rolling Res." fill="#d29922" stroke="none" />
-        <Area dataKey="potentialEnergyW" stackId="power" name="Gravity" fill="#da3633" stroke="none" />
-        <Area dataKey="aeroW" stackId="power" name="Aerodynamic" fill={color} stroke="none" />
+        <ReferenceLine y={0} stroke={CHART_COLORS.grid} />
+        <Area dataKey="wheelBearingW" stackId="power" name="Wheel Bearing" fill={CHART_COLORS.wheelBearing} stroke="none" />
+        <Area
+          dataKey="rollingResistanceW"
+          stackId="power"
+          name="Rolling Res."
+          fill={CHART_COLORS.rollingResistance}
+          stroke="none"
+        />
+        <Area dataKey="potentialEnergyW" stackId="power" name="Gravity" fill={CHART_COLORS.gravity} stroke="none" />
+        <Area dataKey="aeroW" stackId="power" name="Aerodynamic" fill={CHART_COLORS.aero} stroke="none" />
       </AreaChart>
     </ResponsiveContainer>
   );

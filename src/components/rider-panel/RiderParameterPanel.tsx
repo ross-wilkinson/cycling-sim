@@ -17,12 +17,10 @@ export function RiderParameterPanel({ label, accentClassName, rider }: RiderPara
 
   return (
     <div className="flex flex-col gap-2">
-      <h3 className={`font-sans text-sm font-semibold ${accentClassName}`}>{label}</h3>
+      <h3 className={`text-sm font-semibold ${accentClassName}`}>{label}</h3>
 
-      <details className="rounded-lg border border-border bg-surface p-3" open>
-        <summary className={`cursor-pointer font-sans text-sm font-semibold ${accentClassName}`}>
-          Physiology &amp; Mass
-        </summary>
+      <details className="card p-3.5" open>
+        <summary className={`cursor-pointer text-sm font-semibold ${accentClassName}`}>Physiology &amp; Mass</summary>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <NumberField
             label="Metabolic Power (W)"
@@ -51,10 +49,8 @@ export function RiderParameterPanel({ label, accentClassName, rider }: RiderPara
         </div>
       </details>
 
-      <details className="rounded-lg border border-border bg-surface p-3">
-        <summary className={`cursor-pointer font-sans text-sm font-semibold ${accentClassName}`}>
-          Aero &amp; Resistance
-        </summary>
+      <details className="card p-3.5">
+        <summary className={`cursor-pointer text-sm font-semibold ${accentClassName}`}>Aero &amp; Resistance</summary>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <NumberField label="CdA" value={config.aero.cda} onChange={(v) => setAeroField('cda', v)} step={0.0001} />
           <NumberField label="Crr" value={config.aero.crr} onChange={(v) => setAeroField('crr', v)} step={0.0001} />
@@ -73,8 +69,8 @@ export function RiderParameterPanel({ label, accentClassName, rider }: RiderPara
         </div>
       </details>
 
-      <details className="rounded-lg border border-border bg-surface p-3">
-        <summary className={`cursor-pointer font-sans text-sm font-semibold ${accentClassName}`}>Environment</summary>
+      <details className="card p-3.5">
+        <summary className={`cursor-pointer text-sm font-semibold ${accentClassName}`}>Environment</summary>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <NumberField
             label="Slope (%)"
