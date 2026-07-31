@@ -6,8 +6,7 @@ export interface ContactLink {
 /**
  * Bio/contact content for the About page, kept in one small config object
  * so it's obviously the place to edit — sourced from the site owner's 2026
- * resume and confirmed links. The LinkedIn URL is a deliberate placeholder:
- * do not fabricate it, wait for the real one.
+ * resume and confirmed links.
  */
 export const ABOUT_CONTENT = {
   name: 'Ross Wilkinson, Ph.D.',
@@ -23,7 +22,7 @@ export const ABOUT_CONTENT = {
   contactLinks: [
     { label: 'Personal site', url: 'https://ross-wilkinson.github.io/' },
     { label: 'GitHub', url: 'https://github.com/ross-wilkinson' },
+    { label: 'LinkedIn', url: 'https://www.linkedin.com/in/rossdwilkinson/' },
     { label: 'Email', url: 'mailto:rossduncanwilkinson@gmail.com' },
-    // TODO: LinkedIn URL not yet supplied — add it here once available, don't guess it.
   ] satisfies ContactLink[],
 };
