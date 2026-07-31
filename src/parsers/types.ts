@@ -1,4 +1,19 @@
 /**
+ * What each format-specific parser (gpxParser/tcxParser/fitParser) is
+ * responsible for producing — nothing more. All distance/smoothing/gradient
+ * math lives once in routeProcessing.ts, which turns RawTrackPoint[] into
+ * RoutePoint[], so it isn't re-derived per format.
+ */
+export interface RawTrackPoint {
+  lat: number | null;
+  lon: number | null;
+  elevationM: number | null;
+  timestamp?: Date;
+  /** Device-reported cumulative distance (meters) — fallback for distance-step calculation when lat/lon is missing (e.g. indoor trainer FIT files). */
+  nativeDistanceM?: number;
+}
+
+/**
  * Format-agnostic route representation. GPX/TCX/FIT parsers (Milestone 4)
  * all normalize into this same shape, defined here first because
  * physics/simulate.ts (Milestone 3) needs it before the parsers exist.

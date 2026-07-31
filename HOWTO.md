@@ -386,3 +386,114 @@ time" and "higher-power rider wins" tests still pass, but the "same
 solveGroundVelocity composition" test fail — a good illustration of why
 that last test exists: some bugs only show up as a wrong *value*, not a
 broken invariant.
+
+---
+
+## Milestone 4: Route parsers (GPX, TCX, FIT)
+
+### Shared processing, format-specific extraction — why the split
+
+Three parsers (`gpxParser.ts`, `tcxParser.ts`, `fitParser.ts`) each do exactly
+one job: turn their raw format into a plain `RawTrackPoint[]`
+(`{ lat, lon, elevationM, timestamp?, nativeDistanceM? }`) — nothing else.
+All of the actual route *math* (haversine distance, elevation smoothing,
+gradient calculation and clamping) lives once, in `routeProcessing.ts`,
+called by `routeParser.ts` after whichever format-specific parser ran. The
+alternative — each parser computing its own distances/gradients — would mean
+three chances to introduce a subtle inconsistency between formats (e.g. one
+parser clamping gradient to a different range than another) instead of one
+piece of logic that's either right or wrong for all three formats at once.
+
+### GPX and TCX: `DOMParser`, no library needed
+
+Both are XML formats, and the browser (and jsdom, in tests) ships a
+`DOMParser` built in — no parsing library needed for either. The trickiest
+part of each is tolerance for real-world export quirks:
+
+- **GPX**: some exporters omit the default XML namespace declaration
+  entirely. `gpxParser.ts` tries a namespaced query first
+  (`getElementsByTagNameNS('*', 'trkpt')`) and falls back to a plain
+  `getElementsByTagName('trkpt')` if that comes back empty — the same
+  fallback the source R app's `xml2`-based parser has.
+- **TCX**: indoor-trainer exports (Zwift, TrainerRoad, etc.) frequently omit
+  `<Position>` entirely, since there's no GPS fix indoors. `tcxParser.ts`
+  treats a missing `<Position>` as `lat: null, lon: null` rather than
+  throwing, and captures `<DistanceMeters>` as `nativeDistanceM` so
+  `routeProcessing.ts` has something to compute distance steps from even
+  without coordinates.
+
+### FIT: a binary format needs a real decoder, not a bigger regex
+
+FIT is Garmin/ANT+'s binary telemetry format — not text, not parseable with
+`DOMParser` or hand-rolled string splitting. This project uses
+**`@garmin/fitsdk`**, the official Garmin-maintained JavaScript SDK, chosen
+over the smaller third-party `fit-file-parser` package specifically because
+Garmin owns the FIT specification and will track new message types and
+profile versions for as long as FIT exists — a meaningfully lower
+maintenance-risk bet for code meant to keep working on a static site with no
+backend to patch. The trade-off: it's lower-level than a
+convenience-wrapper library. `decoder.read()` returns raw profile-shaped
+messages (`messages.recordMesgs[]`, each with fields like `positionLat`,
+`altitude`, `distance`, `timestamp`), and `fitParser.ts` maps those into the
+same `RawTrackPoint` shape the other two parsers produce.
+
+One conversion the SDK does *not* do automatically, and that tripped up a
+first pass at this code: `positionLat`/`positionLong` decode as raw
+**semicircle** integers (`int32`, where ±2³¹ maps to ±180°), not degrees.
+The SDK's scale/offset system (which *does* auto-convert `altitude` from a
+raw integer to real meters) doesn't cover this, because it isn't a
+scale/offset pair — it's a different unit entirely. The fix is one explicit
+line: `degrees = semicircleValue * (180 / 2**31)` in `fitParser.ts` (and the
+inverse in the test fixture builder, below).
+
+### A real FIT fixture, generated at test time instead of committed as a binary blob
+
+FIT's binary format makes "just write a small fixture file by hand" not
+an option the way it is for GPX/TCX's plain-text XML. Two choices existed:
+commit a real `.fit` file (opaque in diffs, needs an external device or tool
+to produce, and its provenance is invisible to a future reader) or generate
+one programmatically. Since `@garmin/fitsdk` ships an `Encoder` alongside
+its `Decoder` (used, among other things, to build `.fit` files rather than
+just read them), `src/parsers/__fixtures__/buildFitFixture.ts` builds a
+small, genuinely valid FIT binary at test time — a `file_id` message
+followed by a handful of `record` messages — using the *same* library
+`fitParser.ts` decodes with. This means the FIT tests exercise a real
+encode/decode round trip through the actual SDK, not a mocked-out stand-in,
+while keeping the fixture's construction fully readable and diffable as
+TypeScript rather than opaque bytes.
+
+Building that fixture required reading the SDK's own `Profile` definitions
+(`node_modules/@garmin/fitsdk/src/profile.js`) to find the right numeric
+message IDs — `0` for `file_id`, `20` for `record` — since the SDK doesn't
+export named constants for these (see `HOWTO.md`'s note above about the
+semicircle conversion for the other place this profile-reading was
+necessary). When a library's public types don't expose something you need,
+its source is often the fastest way to confirm the exact shape it expects,
+especially for a spec-driven format like FIT where the "documentation" *is*
+the profile definition.
+
+### `routeParser.ts`: dispatch by extension, not MIME type
+
+Browsers report `.fit` and `.tcx` files picked via a native file input with
+an empty or generic MIME type (`application/octet-stream` at best) far more
+often than a reliable, format-specific one — so `routeParser.ts` dispatches
+purely on file extension. This is also where the three parsers' outputs
+converge: whichever ran, its `RawTrackPoint[]` goes through the same
+`computeDistanceAndGradient()` from Milestone 4's first section, and comes
+out the other side as one `Route` — the shape `simulate.ts` (Milestone 3)
+was already built against.
+
+### Try it yourself
+
+```sh
+npm test -- src/parsers
+```
+
+All 11 parser test files should pass (71 tests total across the whole
+project at this point). Try opening `buildFitFixture.ts` and passing a
+`lat` outside ±180° or a `distanceM` that decreases between points — neither
+is rejected by the encoder (FIT itself doesn't forbid it), which is a good
+reminder that "the file decoded without error" and "the file contains
+physically sensible data" are two different guarantees; only the latter is
+this project's problem to handle, and it currently doesn't validate for it
+— worth keeping in mind as a known gap rather than an oversight.
