@@ -45,3 +45,28 @@ export interface PowerComponents {
   totalW: number;
   drivetrainLossW: number;
 }
+
+/**
+ * One rider's full set of inputs, grouped the way the UI presents them (the
+ * source app's three accordions: Physiology & Mass, Aero & Resistance,
+ * Environment) rather than the way the physics functions above consume
+ * them — simulate.ts adapts between the two so components/state never have
+ * to think in physics-function argument shape.
+ */
+export interface RiderConfig {
+  physiology: {
+    metabolicPowerW: number;
+    grossEfficiency: number;
+    riderMassKg: number;
+    bikeMassKg: number;
+  };
+  aero: {
+    cda: number;
+    crr: number;
+    spokeDragFactor: number;
+    drivetrainEfficiencyPct: number;
+  };
+  environment: EnvironmentParams;
+  /** Overground distance used only by the static (no-route) comparison mode. */
+  distanceKm: number;
+}

@@ -313,3 +313,76 @@ All tests in `power.test.ts`, `solver.test.ts`, and `vo2.test.ts` should
 pass. Try temporarily breaking one on purpose — e.g. change
 `ENERGY_PER_LITER_O2` — and watch which tests fail; it's a fast way to build
 intuition for how much test coverage actually pins down a given constant.
+
+---
+
+## Milestone 3: Orchestration (`simulate.ts`) — one code path for two UI modes
+
+### The problem this solves
+
+The whole point of building the physics layer first was to make this
+milestone almost mechanical: `simulateStaticComparison()` (no route file —
+the original app's mode) and `simulateRoute()` (the new head-to-head mode)
+both exist *only* to call `solveGroundVelocity` + `powerComponents` +
+`computeVO2Profile` in a loop shaped differently for each mode. Neither
+function reimplements any physics — they're pure orchestration. This is
+what guarantees the static comparison and the new route feature can never
+silently drift apart in their assumptions; there's structurally nowhere for
+a second, slightly-different copy of the solving logic to live.
+
+`simulateRoute` re-runs the solver once per route point, substituting that
+point's `gradientPct` into the rider's environment while holding wind, air
+density, and gravity constant — direct translation of the source app's GPX
+tab loop, minus the two bugs described in Milestone 2 (grid search /
+`uniroot`-with-fallback) it used to have.
+
+### `RiderConfig`: one type, two different internal shapes
+
+`physics/types.ts` gained `RiderConfig`, grouped the way the UI presents it
+(Physiology & Mass / Aero & Resistance / Environment — the source app's
+three accordions), while the actual physics functions from Milestone 2 take
+flatter `RiderPhysicalParams`/`RiderPhysiologyParams` objects. `simulate.ts`
+holds two small private adapter functions
+(`toRiderPhysicalParams`/`toRiderPhysiologyParams`) that translate between
+them. This is a deliberate seam: UI/state code only ever needs to think in
+`RiderConfig` (matching what a form actually collects), while the physics
+functions stay shaped around what the *math* actually needs — neither side
+has to compromise its natural shape for the other.
+
+### Forward-declaring a type before its "owner" module exists
+
+`simulateRoute` needs a `Route`/`RoutePoint` shape, but the actual GPX/TCX/FIT
+parsing code doesn't exist yet (that's Milestone 4). Rather than block this
+milestone on that one, `src/parsers/types.ts` was created now with just the
+type definitions — no parsing logic — since `Route`/`RoutePoint` is a
+contract multiple future modules (parsers, `simulate.ts`, and later the
+route-upload UI) all need to agree on. `simulate.test.ts` builds these
+objects by hand as small synthetic fixtures; Milestone 4's parser tests will
+build the exact same shape from real GPX/TCX/FIT files. Sequencing it this
+way — contract type first, real producer of that type later — is a useful
+general pattern whenever module *B* depends on a type that's more naturally
+"owned" by not-yet-built module *A*.
+
+### A second real-world oracle, for free
+
+Because `simulateStaticComparison`'s default-preset test reuses the exact
+same Rider 1 config as Milestone 2's `power.test.ts`, the resulting finish
+time comes out to ~37m35s for the 13.8km Alpe d'Huez distance — which is,
+again, Pantani's actual documented KOM time, not a number this code was
+told to produce. Getting the same real-world checkpoint validated a second
+time, now through the orchestration layer instead of the raw power
+functions, is a stronger correctness signal than either check alone.
+
+### Try it yourself
+
+```sh
+npm test -- src/physics/simulate.test.ts
+```
+
+Try changing `simulateRoute` to *not* substitute `point.gradientPct` into
+each rider's environment (i.e. leave `slopePct` as whatever was configured
+for the whole ride) and watch the "monotonically increasing cumulative
+time" and "higher-power rider wins" tests still pass, but the "same
+solveGroundVelocity composition" test fail — a good illustration of why
+that last test exists: some bugs only show up as a wrong *value*, not a
+broken invariant.
