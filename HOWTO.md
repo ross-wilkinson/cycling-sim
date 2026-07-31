@@ -497,3 +497,82 @@ reminder that "the file decoded without error" and "the file contains
 physically sensible data" are two different guarantees; only the latter is
 this project's problem to handle, and it currently doesn't validate for it
 — worth keeping in mind as a known gap rather than an oversight.
+
+---
+
+## Milestone 5: State — two Contexts, one reducer factory, no "results" state
+
+### The re-render problem this avoids
+
+The naive way to hold "two riders' worth of form state" in React is one
+context (or one big `useState` object) keyed by rider ID. The problem: React
+context has no field-level granularity — every component subscribed to a
+context re-renders when *any* part of its value changes. With one shared
+rider context, editing Rider 1's CdA field would re-render Rider 2's entire
+panel too, even though nothing about Rider 2 changed. At this app's scale
+that's not a performance emergency, but it's exactly the kind of habit that
+becomes one at a larger scale, and it's easy to avoid from the start: two
+**entirely separate** `React.createContext` + `useReducer` pairs, produced
+by calling the same factory function (`createRiderConfigContext`) twice —
+`riderOneContext.tsx` and `riderTwoContext.tsx` are three-line files each,
+just an instantiation. Updating Rider 1 never even touches Rider 2's
+reducer, so there's structurally nothing to re-render — this is verified
+directly in `riderConfigContext.test.tsx` by asserting Rider 2's config
+object keeps the exact same reference after a Rider 1 update (if the
+reducer had run for Rider 2, even to produce an identical value, `useReducer`
+would return a new object and the `toBe` reference check would fail).
+
+### Why a *factory function* instead of one `RiderContext` used twice
+
+You can't just render the same `<RiderContext.Provider>` twice and expect
+two independent stores — a single `createContext()` call produces one
+context whose nearest-`Provider`-wins lookup would let a nested second
+Provider shadow the first, not run alongside it as a peer. Calling
+`createRiderConfigContext(initialConfig)` twice instead produces two
+distinct `Context` objects (each with its own module-private
+`createContext()` call, its own `Provider`, and its own `useXConfig` hook)
+that happen to share the exact same reducer logic — the "shared" part is the
+*behavior*, not the *instance*.
+
+### `RouteContext`: state container, not upload logic
+
+`routeContext.tsx` deliberately holds nothing but state
+(`{ route, status, error }`) and simple setters — it doesn't know how to
+parse a file. `hooks/useRouteUpload.ts` is where `parseRouteFile`
+(Milestone 4) actually gets called, where a thrown `RouteParseError`'s
+message gets shown to the user versus a generic fallback for anything
+else, and where loading/error states get set around that call. Splitting
+"what state exists" from "what produces state transitions" this way means
+the context stays trivially easy to reason about (it's just data), and the
+upload logic stays testable without needing to render any UI beyond a bare
+`renderHook`.
+
+### No context for simulation *results* — derive, don't store
+
+It would be tempting to add a third context holding "the current
+simulation result," updated by an effect whenever rider configs or the
+route change. `hooks/useSimulationResults.ts` deliberately does not do
+this: `useStaticComparison`/`useRouteHeadToHead` are plain `useMemo` calls
+around `simulateStaticComparison`/`simulateRoute` (Milestone 3). Storing
+derived data as its own state invites it to drift out of sync with the
+inputs it was derived from (a classic React bug class: forgetting to update
+a `useEffect`'s dependency array, or updating state in the wrong order).
+Recomputing on demand, memoized so it isn't wasted between re-renders with
+unchanged inputs, has no way to go stale, because there's no separate copy
+of the answer to go stale *from* the question — `useSimulationResults.test.ts`
+checks both properties: the memoized result is referentially identical
+across a re-render with unchanged rider configs, and a genuinely new object
+appears when a config actually changes.
+
+### Try it yourself
+
+```sh
+npm test -- src/context src/hooks
+```
+
+Then, once the UI shell exists (Milestone 6), open React DevTools' Profiler
+tab, record a render while editing a single Rider 1 field, and confirm
+Rider 2's component subtree shows zero renders — the automated reference-
+equality check above is a proxy for this, but seeing it directly in the
+Profiler is worth doing once to build real intuition for what "two
+independent contexts" buys you over "one context, more carefully coded."
