@@ -6,6 +6,15 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,7 +29,27 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
 
-  # Deploy job intentionally omitted until the app has real content worth
-  # publishing (see HOWTO.md, Milestone 9) — build/lint/test run on every
-  # push and PR in the meantime so regressions surface immediately.
+  # Only deploys on pushes to main (not on pull requests) — a PR's build is
+  # still validated by the job above, it just doesn't get published.
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+# One-time manual step (not something this workflow can do for you):
+# repo Settings -> Pages -> Source = "GitHub Actions". Without that, this
+# workflow's artifact upload succeeds but nothing serves it.
+#
+# No 404.html copy step is needed here — the app uses HashRouter (see
+# HOWTO.md Milestone 6), so deep links never hit the server as a real path
+# in the first place.

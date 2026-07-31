@@ -887,3 +887,87 @@ Then try uploading a real GPX/TCX/FIT file exported from your own device or
 a route-planning tool — that's the actual, unrestricted feature; the
 bundled example exists only to make the head-to-head simulation visible
 without requiring you to have a file on hand first.
+
+---
+
+## Milestone 9: CI/CD — flipping build-only to a real deploy
+
+### What changed in `deploy.yml`
+
+Milestone 1's workflow only ran lint/typecheck/test/build on every push and
+PR — enough to catch regressions, not enough to publish anything. This
+milestone added:
+
+- `actions/upload-pages-artifact@v3` at the end of the `build` job, pointed
+  at `dist/` (the same folder `npm run build` produces locally).
+- A second `deploy` job, gated with
+  `if: github.ref == 'refs/heads/main' && github.event_name == 'push'` —
+  a pull request still runs the full build/lint/test to validate it, but
+  only a push to `main` actually publishes. Without this guard, every PR
+  from a fork would attempt to deploy, which is both wrong (unreviewed code
+  going live) and would fail anyway (forks don't have the Pages deployment
+  permissions).
+- Top-level `permissions: pages: write, id-token: write` and a
+  `concurrency` group named `pages` with `cancel-in-progress: false` — the
+  standard shape GitHub's own `actions/deploy-pages` documentation
+  specifies. The concurrency group specifically prevents two overlapping
+  deploys from racing (e.g., two quick pushes to `main`) and clobbering
+  each other mid-upload; `cancel-in-progress: false` means a second deploy
+  queues behind the first rather than aborting it partway.
+
+### Why no `404.html` copy step
+
+A very common GitHub Pages recipe for single-page apps is: build normally,
+then copy `dist/index.html` to `dist/404.html`, so that GitHub's static
+server's 404 response for any unknown deep path (e.g. `/cycling-sim/about`)
+still serves the app shell, which then lets client-side routing take over.
+This project doesn't need that step at all, because of the `HashRouter`
+decision made all the way back in Milestone 6: with a `#/about`-style URL,
+the browser never sends the fragment to the server as part of the request
+path in the first place — GitHub's server only ever sees a request for
+`/cycling-sim/`, gets a normal 200, and the router reads the hash
+client-side after the page loads. One architectural decision made early
+(HashRouter over BrowserRouter) is the entire reason a whole category of
+deploy-configuration complexity doesn't need solving later.
+
+### What was verified, and what wasn't (and can't be, yet)
+
+Everything checkable without an actual GitHub remote was checked:
+
+- `npm ci` (exactly what CI runs, not `npm install`) succeeds against the
+  committed lockfile.
+- `npm run lint && npm run typecheck && npm test && npm run build` — the
+  literal sequence the `build` job runs — all pass locally.
+- `npm run preview` (serves the real production `dist/` build, not the dev
+  server) was checked with Playwright against `http://localhost:4173/cycling-sim/`
+  — the exact base path GitHub Pages will use — confirming every asset
+  resolves (`base: '/cycling-sim/'` from Milestone 1 is doing its job) and
+  there are zero failed network requests or console errors.
+- The specific scenario `HashRouter` is supposed to fix — a **hard reload**
+  on a deep link (`#/methodology`), not just an in-app client-side
+  navigation to it — was checked against the same local preview server, and
+  the page survives the reload correctly.
+
+What's **not** verified yet, because it requires things only the repo
+owner can do: an actual push to a real `github.com/<user>/cycling-sim`
+remote, the one-time manual repo setting (Settings → Pages → Source =
+"GitHub Actions" — the workflow's artifact upload silently does nothing
+useful without this), and loading the real, live
+`https://<user>.github.io/cycling-sim/` URL. Local `preview` + a correct
+`base` config make it very likely this "just works" the first time it's
+pushed, but "very likely" and "verified" are different claims — worth
+being honest about which one this is.
+
+### Try it yourself
+
+```sh
+npm ci                # exactly what CI runs — not npm install
+npm run build
+npm run preview       # serves dist/ at the real base path
+```
+
+Once you push this repo to GitHub and flip the Pages source setting
+described above, watch the Actions tab for the first run — if it goes red,
+it'll be on one of the four steps above, and you'll already know from this
+milestone's local checks that it isn't a missing-dependency or build-config
+problem, which narrows the search a lot.
