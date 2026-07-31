@@ -766,3 +766,124 @@ elements in `VelocityPowerChart` and reloading — a good way to see directly
 what the "animation caught mid-draw" phenomenon above actually looks like,
 by comparing a screenshot taken instantly against one with the animation
 disabled entirely.
+
+---
+
+## Milestone 8: Route upload flow, KPI cards, and a plan change on the example
+
+### A deliberate deviation from the plan: no real 2025 Tour de France stage
+
+The original plan called for a bundled example pairing two named 2025 Tour
+de France riders on a real stage GPX. That didn't happen, on purpose:
+sourcing a genuine GPS track for a specific race stage isn't something to
+fabricate, and this build has no reliable way to fetch one from a real
+public source and verify its provenance. Asserting specific mass/CdA
+numbers for real, named professional athletes as fact would also be
+speculation this project shouldn't publish as if it were verified data.
+
+Instead, the bundled example is an **explicitly-labeled synthetic**
+approximation of the Alpe d'Huez climb — the same climb the app's own
+default preset and origin story are already built around — generated
+programmatically (`public/examples/alpe-dhuez-example.gpx`) rather than
+hand-typed or fabricated as a fake "recording." The generator
+(walked through below) targets the climb's genuinely public, well-documented
+stats (13.8km, 8.1% average grade, starting near the real coordinates of
+Bourg-d'Oisans) and produces a route that hits those numbers exactly — but
+the file's own `<desc>` tag and the UI copy under the dropzone both say
+outright that it's an illustrative synthetic profile, not a recorded ride.
+The two paired rider presets (`CLIMBING_SPECIALIST_PRESET`,
+`ROULEUR_PRESET` in `context/examplePresets.ts`) are similarly generic
+archetypes — echoing the source app's own "Idea #3" teaching example
+(does aero matter when climbing?) — rather than named real athletes.
+**If you want a real professional race's GPS data**, download an actual
+GPX/TCX/FIT export from a route-sharing platform and use the regular
+upload path; that path has no such caveats, because it's parsing whatever
+real file you give it.
+
+### Generating a synthetic route that actually hits its target stats
+
+The first attempt at the generator picked two real-world-plausible
+lat/lon endpoints and linearly interpolated between them — which produced a
+route only ~5.9km long with an 18% average grade, nowhere near the target.
+The bug: straight-line distance between two towns is much shorter than the
+actual winding 21-hairpin road distance between them, so interpolating
+between fixed endpoints can't hit a specific *road* distance without
+separately, correctly modeling every switchback's geometry.
+
+The fix was to stop trying to hit a real endpoint at all, and instead walk
+the path forward: starting from one real coordinate, take a fixed number of
+fixed-length steps (`totalDistanceM / numSteps`) along a bearing that
+zigzags (approximating switchbacks) but trends in one net direction, using
+the standard spherical "destination point given start, bearing, and
+distance" formula. This *guarantees* the total path length exactly matches
+the target, regardless of how much the bearing wanders — distance accrues
+from step count × step length, not from where the path happens to end up.
+Elevation is assigned independently along the same parameter `t` (0 to 1)
+with an easing curve, so both distance and average gradient can be hit
+exactly. A one-line arithmetic bug in that easing formula (an extra
+`× 0.95` factor) initially undershot the target elevation gain by about
+3%— caught by writing a small verification script that re-parses the
+generated file with the same haversine formula the app itself uses and
+prints the resulting distance/gradient, rather than eyeballing the GPX.
+**General lesson**: when generating synthetic data to hit specific target
+statistics, verify by re-deriving those statistics from the generated
+output using the same method the consuming code uses — not by inspecting
+the generator's inputs and assuming the arithmetic downstream is correct.
+
+### `RouteFileDropzone`, `RouteKpiCards`, and the new VO2max prominence
+
+`RouteFileDropzone` is a plain styled `<input type="file">` plus a
+drag-and-drop handler — no upload library needed for this. `RouteKpiCards`
+is where the "predict each rider's absolute and relative VO2max" objective
+becomes visible: the source app only ever computed *relative* VO2max, and
+only inside a buried Static Analysis table cell. Here, both relative
+(mL/kg/min) and absolute (L/min) VO2max get their own prominent card per
+rider in the head-to-head results, front and center — the same
+`computeVO2Profile` function from Milestone 2, just finally surfaced where
+the stated objective asked for it.
+
+### A real testing gotcha: `userEvent.upload()` respects `accept`
+
+A test exercising "upload an unsupported file type, see an error" used
+`userEvent.upload()` to select a `.txt` file against
+`<input accept=".gpx,.tcx,.fit">` — and the test hung, timing out waiting
+for an error that never appeared. Tracing it down (adding console logs to
+confirm the file-select handler was never even called, then re-checking a
+known-working GPX upload test using the identical mechanism) revealed the
+real cause: `userEvent.upload()` faithfully replicates a real browser's
+behavior of only allowing a file picker to select files matching an
+`accept` filter — a `.txt` file literally isn't selectable through this
+input in real life, so simulating that is *correct* library behavior, not
+a bug. The fix wasn't in the app — it was recognizing the test scenario
+itself was unrealistic, and replacing it with a more realistic and more
+valuable one: a file with an *accepted* extension (`.gpx`) but unparseable
+content, which is the error case that can actually happen to a real user
+(a corrupted export, a misnamed file) and exercises the exact same
+`RouteParseError` → alert-message path.
+
+### Verified end-to-end with real (synthetic) data
+
+Unlike Milestone 7's route charts (tested only against hand-built synthetic
+fixtures), this milestone's Playwright pass drives the actual "Try an
+example route" button in a real browser and screenshots the fully-loaded
+result — KPI cards, elevation/time-gap chart, and power breakdown chart all
+rendering from data that flowed through the real upload → parse →
+`routeProcessing` → `simulateRoute` pipeline, not a mock. Because the
+Alpe d'Huez example is a pure climb (no descent), this particular visual
+check only exercises `PowerBreakdownChart`'s always-positive-components
+case — the sign-crossing (climb + descent) case remains verified by
+Milestone 7's automated fixture-based test rather than by this real-data
+screenshot, which is a reasonable division: automated tests for the
+crafted edge case, real-data screenshots for the common one.
+
+### Try it yourself
+
+```sh
+npm test -- src/components/tabs src/components/upload src/components/kpi
+npm run dev   # Simulator -> Route Head-to-Head -> "Try an example route"
+```
+
+Then try uploading a real GPX/TCX/FIT file exported from your own device or
+a route-planning tool — that's the actual, unrestricted feature; the
+bundled example exists only to make the head-to-head simulation visible
+without requiring you to have a file on hand first.

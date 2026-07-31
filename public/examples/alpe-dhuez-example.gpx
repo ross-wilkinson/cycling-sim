@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="cycling-sim example generator" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>Alpe d'Huez (illustrative example climb)</name>
+    <desc>Synthetic, illustrative approximation of the Alpe d'Huez climb profile (~13.8km, ~8.1% avg grade) for demo purposes only — not a recorded GPS track.</desc>
+  </metadata>
+  <trk>
+    <name>Alpe d'Huez (example)</name>
+    <trkseg>
+      <trkpt lat="45.052400" lon="6.032900"><ele>740.0</ele></trkpt>
+      <trkpt lat="45.054550" lon="6.035207"><ele>768.0</ele></trkpt>
+      <trkpt lat="45.056553" lon="6.037766"><ele>795.9</ele></trkpt>
+      <trkpt lat="45.058435" lon="6.040503"><ele>823.9</ele></trkpt>
+      <trkpt lat="45.060364" lon="6.043173"><ele>851.8</ele></trkpt>
+      <trkpt lat="45.062539" lon="6.045432"><ele>879.8</ele></trkpt>
+      <trkpt lat="45.065011" lon="6.046962"><ele>907.7</ele></trkpt>
+      <trkpt lat="45.067652" lon="6.047743"><ele>935.6</ele></trkpt>
+      <trkpt lat="45.070330" lon="6.048210"><ele>963.6</ele></trkpt>
+      <trkpt lat="45.072955" lon="6.049092"><ele>991.5</ele></trkpt>
+      <trkpt lat="45.075285" lon="6.051018"><ele>1019.5</ele></trkpt>
+      <trkpt lat="45.076936" lon="6.054040"><ele>1047.5</ele></trkpt>
+      <trkpt lat="45.077828" lon="6.057646"><ele>1075.4</ele></trkpt>
+      <trkpt lat="45.078423" lon="6.061372"><ele>1103.3</ele></trkpt>
+      <trkpt lat="45.079440" lon="6.064911"><ele>1130.3</ele></trkpt>
+      <trkpt lat="45.081363" lon="6.067592"><ele>1153.0</ele></trkpt>
+      <trkpt lat="45.083962" lon="6.068616"><ele>1175.7</ele></trkpt>
+      <trkpt lat="45.086633" lon="6.068077"><ele>1198.5</ele></trkpt>
+      <trkpt lat="45.089217" lon="6.066979"><ele>1221.2</ele></trkpt>
+      <trkpt lat="45.091900" lon="6.066574"><ele>1244.0</ele></trkpt>
+      <trkpt lat="45.094427" lon="6.067911"><ele>1266.7</ele></trkpt>
+      <trkpt lat="45.096042" lon="6.070973"><ele>1289.5</ele></trkpt>
+      <trkpt lat="45.096518" lon="6.074735"><ele>1312.2</ele></trkpt>
+      <trkpt lat="45.096518" lon="6.078557"><ele>1334.9</ele></trkpt>
+      <trkpt lat="45.096994" lon="6.082319"><ele>1357.7</ele></trkpt>
+      <trkpt lat="45.098609" lon="6.085381"><ele>1380.4</ele></trkpt>
+      <trkpt lat="45.101136" lon="6.086718"><ele>1403.2</ele></trkpt>
+      <trkpt lat="45.103819" lon="6.086313"><ele>1425.9</ele></trkpt>
+      <trkpt lat="45.106403" lon="6.085214"><ele>1448.6</ele></trkpt>
+      <trkpt lat="45.109074" lon="6.084675"><ele>1471.4</ele></trkpt>
+      <trkpt lat="45.111674" lon="6.085700"><ele>1494.1</ele></trkpt>
+      <trkpt lat="45.113596" lon="6.088382"><ele>1516.9</ele></trkpt>
+      <trkpt lat="45.114613" lon="6.091923"><ele>1539.6</ele></trkpt>
+      <trkpt lat="45.115208" lon="6.095652"><ele>1562.4</ele></trkpt>
+      <trkpt lat="45.116100" lon="6.099261"><ele>1585.1</ele></trkpt>
+      <trkpt lat="45.117751" lon="6.102284"><ele>1607.8</ele></trkpt>
+      <trkpt lat="45.120081" lon="6.104212"><ele>1630.6</ele></trkpt>
+      <trkpt lat="45.122706" lon="6.105095"><ele>1653.3</ele></trkpt>
+      <trkpt lat="45.125384" lon="6.105562"><ele>1676.1</ele></trkpt>
+      <trkpt lat="45.128025" lon="6.106344"><ele>1698.8</ele></trkpt>
+      <trkpt lat="45.130497" lon="6.107876"><ele>1721.5</ele></trkpt>
+      <trkpt lat="45.132673" lon="6.110137"><ele>1744.3</ele></trkpt>
+      <trkpt lat="45.134601" lon="6.112812"><ele>1767.0</ele></trkpt>
+      <trkpt lat="45.136483" lon="6.115552"><ele>1789.8</ele></trkpt>
+      <trkpt lat="45.138486" lon="6.118114"><ele>1812.5</ele></trkpt>
+      <trkpt lat="45.140636" lon="6.120425"><ele>1835.3</ele></trkpt>
+      <trkpt lat="45.142846" lon="6.122619"><ele>1858.0</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>
+

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { RiderParameterPanel } from '../components/rider-panel/RiderParameterPanel';
+import { RouteSimulationTab } from '../components/tabs/RouteSimulationTab';
 import { StaticAnalysisTab } from '../components/tabs/StaticAnalysisTab';
 import { StaticBreakdownTab } from '../components/tabs/StaticBreakdownTab';
 import { useRiderOneConfig } from '../context/riderOneContext';
@@ -54,16 +55,11 @@ export function SimulatorPage() {
         </div>
 
         <div className="pt-4" role="tabpanel">
-          {activeTab === 'route' && <RouteSimulationTabPlaceholder />}
+          {activeTab === 'route' && <RouteSimulationTab rider1={rider1} rider2={rider2} />}
           {activeTab === 'static-analysis' && <StaticAnalysisTab rider1={rider1} rider2={rider2} />}
           {activeTab === 'static-breakdown' && <StaticBreakdownTab rider1={rider1} rider2={rider2} />}
         </div>
       </section>
     </div>
   );
-}
-
-// Replaced with real content in Milestone 8 (upload flow, KPI cards, TdF example preset).
-function RouteSimulationTabPlaceholder() {
-  return <p className="text-sm text-fg-muted">Route upload and head-to-head simulation coming soon.</p>;
 }
