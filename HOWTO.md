@@ -211,3 +211,105 @@ to GitHub Pages) is deliberately left out until Milestone 9, once there's
 real content worth publishing — see that section for the `actions/deploy-pages`
 setup and why `HashRouter` (Milestone 6) means no `404.html` workaround is
 needed.
+
+---
+
+## Milestone 2: The physics module
+
+### Why this comes before any UI
+
+`src/physics/` has zero dependency on React or the DOM — it's plain
+TypeScript functions operating on plain objects. That's deliberate: it's the
+part of the app where getting the math wrong is a real, silent-failure risk
+(a UI bug is visible the moment you look at the screen; a wrong coefficient
+in a power equation just quietly produces a plausible-looking but incorrect
+number). Writing and fully testing this layer *before* there's any UI to
+click through means every function can be verified independently, by
+comparing its output against hand calculations and the original R app's
+known behavior — the exact same tests keep passing forever after, regardless
+of how the UI around them changes.
+
+### Porting the equations (`power.ts`)
+
+Each function here is a direct, literal port of one function from the source
+`app.R` (see that file's `aerodynamic_power`, `rolling_resistance_power`,
+`wheel_bearing_friction_power`, `potential_energy_power`, `total_power`) —
+same math, TypeScript types instead of positional R arguments. Grouping the
+four resistance terms into one `powerComponents()` function that both
+`totalPower()` and the future power-breakdown chart pull from means there's
+exactly one place that defines "these are the four things that make up total
+power," rather than that list being implicitly duplicated everywhere it's
+summed.
+
+**A good sanity check when porting known physics/equations**: the source
+app's default preset (a 57kg rider, 1620W metabolic power, 0.23 gross
+efficiency, climbing an 8.1% grade) is explicitly modeled on Marco Pantani's
+famous 37:35 Alpe d'Huez ascent — a real, independently documented result
+(13.8km in 37m35s ≈ 6.12 m/s average). Solving this project's ported
+equations for that same preset (see `power.test.ts`) lands right at ~6.12
+m/s — a real-world number this code had no way to "know" in advance except
+by the physics being ported correctly. When you're translating known
+equations into new code, look for a case like this — an independently
+verifiable real-world number — rather than only testing against numbers you
+computed yourself with the same formulas (which would just confirm your
+port is self-consistent, not that it's *correct*).
+
+### The velocity solver (`solver.ts`) — and a bug bisection caught immediately
+
+The interesting engineering decision here is picking **bisection** over
+**Newton-Raphson** to solve `totalPower(v) = targetPower` for `v`. The
+reasoning (also in the code comment above `solveGroundVelocity`): since
+`totalPower(0)` is always exactly 0, the search bracket `[0, vMax]` always
+starts validly signed at the low end, so there's no case where
+Newton-Raphson's faster convergence would be worth its risk of overshooting
+into a nonsensical negative velocity from a bad initial guess.
+
+Writing the *test* for the "unreachable target" (`capped`) case surfaced a
+real, non-obvious fact about this physics model that a purely-manual review
+would likely have missed: aerodynamic drag grows with `v³`, but gravity's
+downhill assist only grows linearly with `v`. So at high velocity (near the
+solver's `vMax = 40`), **aerodynamic drag always wins**, regardless of how
+steep the descent is — a first attempt at this test used a `-20%` grade
+expecting it to be "unreachable at vMax," and it failed, because at v=40 m/s
+even a steep -20% descent's gravity assist is completely swamped by aero
+drag (`~4900W` of gravity assist vs. `~8850W` of aero drag at that speed).
+It took an unrealistic `-60%` grade to actually produce the "capped" case in
+the test. This also revealed that `totalPower(v)` isn't strictly monotonic
+for descents — it can dip as v initially rises (gravity assist dominating at
+first) before climbing back up (aero drag taking back over) — an inherited
+quirk of the underlying model that the source R app has too (via `uniroot`,
+which has the same ambiguity), not something introduced by choosing
+bisection. **Lesson**: a test that fails because your assumption about the
+system's behavior was wrong, rather than because your code has a bug, is
+often the more valuable failure — it's the test doing exactly its job.
+
+A second, more mundane bug the tests caught: an off-by-one in the iteration
+counter (a `for (iterations = 1; iterations <= max; iterations++)` loop
+whose final `iterations++` still ran once more right before the loop
+condition failed, over-reporting by one). Caught immediately by a test
+asserting `coarse.iterations === 4` for `maxIterations: 4` — exactly the
+kind of boundary-condition bug that's easy to write and easy to miss without
+a test pinning the exact expected count.
+
+### VO2/VO2max (`vo2.ts`)
+
+Straightforward composition of three small functions
+(`relativeVO2` → `estimatedVO2maxRelative` → `estimatedVO2maxAbsolute`), the
+last of which — absolute VO2max in L/min — didn't exist anywhere in the
+source app; only the relative (mL/kg/min) figure was ever computed, and only
+inside a buried static-mode table. Keeping this as one small composable
+function (`computeVO2Profile`) rather than inlining the math into the UI
+means the exact same call will work from both the existing static-comparison
+mode and the new route head-to-head mode (Milestone 3) without forking the
+logic.
+
+### Try it yourself
+
+```sh
+npm test -- src/physics
+```
+
+All tests in `power.test.ts`, `solver.test.ts`, and `vo2.test.ts` should
+pass. Try temporarily breaking one on purpose — e.g. change
+`ENERGY_PER_LITER_O2` — and watch which tests fail; it's a fast way to build
+intuition for how much test coverage actually pins down a given constant.
