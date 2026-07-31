@@ -10,7 +10,8 @@ import type {
 import { computeVO2Profile, type VO2Profile } from './vo2';
 import type { Route } from '../parsers/types';
 
-function toRiderPhysicalParams(config: RiderConfig): RiderPhysicalParams {
+/** Exported so UI code (chart components) can adapt a RiderConfig without re-deriving this mapping. */
+export function toRiderPhysicalParams(config: RiderConfig): RiderPhysicalParams {
   return {
     riderMassKg: config.physiology.riderMassKg,
     bikeMassKg: config.physiology.bikeMassKg,
@@ -40,6 +41,8 @@ export interface RiderStaticResult {
   /** Infinity if velocityMs is 0 (target power unreachable/zero). */
   finishTimeS: number;
   vo2: VO2Profile;
+  /** Power breakdown at the solved operating point — feeds the Static Power Breakdown chart. */
+  powerComponents: PowerComponents;
 }
 
 export interface StaticComparisonResult {
@@ -71,6 +74,7 @@ function computeRiderStatic(config: RiderConfig): RiderStaticResult {
     velocityMs: solved.velocityMs,
     capped: solved.capped,
     finishTimeS,
+    powerComponents: powerComponents(solved.velocityMs, config.environment, physical),
     vo2,
   };
 }

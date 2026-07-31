@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mechanicalPowerOutput } from './power';
+import { mechanicalPowerOutput, powerComponents } from './power';
 import { simulateRoute, simulateStaticComparison } from './simulate';
 import { solveGroundVelocity } from './solver';
 import type { RiderConfig } from './types';
@@ -43,6 +43,24 @@ describe('simulateStaticComparison — default preset regression', () => {
     // except by correctly porting the physics.
     expect(result.rider1.velocityMs).toBeCloseTo(6.12, 1);
     expect(result.rider1.finishTimeS).toBeCloseTo(37 * 60 + 35, -1);
+  });
+
+  it('includes a power breakdown at the solved operating point, feeding the Static Power Breakdown chart', () => {
+    const rider = cloneRider();
+    const result = simulateStaticComparison(rider, cloneRider());
+
+    const physical = {
+      riderMassKg: rider.physiology.riderMassKg,
+      bikeMassKg: rider.physiology.bikeMassKg,
+      cda: rider.aero.cda,
+      crr: rider.aero.crr,
+      spokeDragFactor: rider.aero.spokeDragFactor,
+      drivetrainEfficiencyPct: rider.aero.drivetrainEfficiencyPct,
+    };
+    const expected = powerComponents(result.rider1.velocityMs, rider.environment, physical);
+
+    expect(result.rider1.powerComponents).toEqual(expected);
+    expect(result.rider1.powerComponents.totalW).toBeCloseTo(result.rider1.mechanicalPowerOutputW, 3);
   });
 });
 

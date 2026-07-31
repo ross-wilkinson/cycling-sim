@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { RiderParameterPanel } from '../components/rider-panel/RiderParameterPanel';
+import { StaticAnalysisTab } from '../components/tabs/StaticAnalysisTab';
+import { StaticBreakdownTab } from '../components/tabs/StaticBreakdownTab';
 import { useRiderOneConfig } from '../context/riderOneContext';
 import { useRiderTwoConfig } from '../context/riderTwoContext';
 
@@ -53,21 +55,15 @@ export function SimulatorPage() {
 
         <div className="pt-4" role="tabpanel">
           {activeTab === 'route' && <RouteSimulationTabPlaceholder />}
-          {activeTab === 'static-analysis' && <StaticAnalysisTabPlaceholder />}
-          {activeTab === 'static-breakdown' && <StaticBreakdownTabPlaceholder />}
+          {activeTab === 'static-analysis' && <StaticAnalysisTab rider1={rider1} rider2={rider2} />}
+          {activeTab === 'static-breakdown' && <StaticBreakdownTab rider1={rider1} rider2={rider2} />}
         </div>
       </section>
     </div>
   );
 }
 
-// Replaced with real content in Milestones 7-8 (charts, KPI cards, upload flow).
+// Replaced with real content in Milestone 8 (upload flow, KPI cards, TdF example preset).
 function RouteSimulationTabPlaceholder() {
   return <p className="text-sm text-fg-muted">Route upload and head-to-head simulation coming soon.</p>;
-}
-function StaticAnalysisTabPlaceholder() {
-  return <p className="text-sm text-fg-muted">Static comparison table and chart coming soon.</p>;
-}
-function StaticBreakdownTabPlaceholder() {
-  return <p className="text-sm text-fg-muted">Power breakdown chart coming soon.</p>;
 }

@@ -661,3 +661,108 @@ the sidebar moves above the tab content rather than squeezing sideways —
 this is the "modernize + intuitive UX" objective's mobile-responsiveness
 half showing up concretely, not just a Tailwind class copied from a
 tutorial.
+
+---
+
+## Milestone 7: Charts — and a real bug that turned out not to be one
+
+### Static charts first, on purpose
+
+`StaticBreakdownChart` (grouped bar) and `VelocityPowerChart` (line) were
+built and wired in before the two harder route charts, per the build order —
+both are single-operating-point data with no dual-axis or mixed-sign
+stacking to fight. `simulate.ts` gained one small addition here:
+`RiderStaticResult` now carries the full `powerComponents` breakdown at the
+solved operating point (previously it only had `crankPowerW`,
+`mechanicalPowerOutputW`, `velocityMs`), so `StaticBreakdownChart` doesn't
+need its own separate call into the physics layer — it's still true that
+`simulate.ts` is the one place static-mode and route-mode compose the
+physics functions.
+
+### A genuine rendering bug — from an unusual layout, not from Recharts
+
+The first version of `VelocityPowerChart` tried to match the source app's
+axis convention exactly (x = Power, y = Velocity) by giving each rider's
+`<Line>` its own independent `data` array against one shared numeric
+`<XAxis>`. Rendered in the browser, the curve appeared to stop dead partway
+across the chart, with the operating-point dot floating disconnected far to
+its right. Fix: switch to one merged dataset keyed by velocity (`{v,
+rider1Power, rider2Power}`), which is both the more standard Recharts
+pattern and side-steps whatever the per-Line-independent-data scaling issue
+was — not worth root-causing further once a clean, idiomatic alternative
+fixed it outright, and it also swapped the axes to the more conventional
+x=velocity/y=power orientation as a side effect (a minor, deliberate
+deviation from the source app's chart, noted in the component's docstring).
+
+### A bug that *wasn't* one — Recharts' default line-draw animation
+
+After the rewrite, a screenshot **still** looked identically broken — same
+truncated-looking curve. Before assuming the fix hadn't worked, the actual
+rendered SVG was inspected directly (`document.querySelectorAll
+('.recharts-line-curve')`, reading each path's `d` attribute) rather than
+re-guessing from a screenshot, and the path was already complete,
+end-to-end, matching the expected curve exactly. The screenshot script was
+only waiting 300ms after the tab switch before capturing — Recharts
+animates `<Line>` entry by default, drawing it left-to-right over roughly
+1.5 seconds via a stroke-dash reveal, so the screenshot was catching the
+animation mid-progress and mistaking "not finished drawing yet" for "wrong
+data." Waiting ~2s (or disabling the animation, or reading the SVG
+attributes directly as done here) resolved it with zero code changes.
+**Lesson, worth internalizing**: when a UI "bug" only shows up in a
+screenshot, check the actual DOM/SVG state directly before spending time
+debugging application logic — a screenshot is a snapshot of a point in
+time, and plenty of UI libraries (Recharts very much included) animate by
+default.
+
+### Sign-stacked power breakdown: verified two ways, not just trusted from docs
+
+`PowerBreakdownChart` uses Recharts' `stackOffset="sign"` on an `AreaChart`
+to handle `potentialEnergyW` being positive while climbing and negative
+while descending, alongside three always-positive components — the
+documented first-class solution for mixed-sign stacks. Per the plan, this
+wasn't taken on faith: `PowerBreakdownChart.test.tsx` renders the chart
+against a synthetic route with a climb segment followed by a descent
+segment and asserts none of the rendered `<path d="...">` strings contain
+`NaN` — the failure mode a broken stack calculation would produce. This
+component isn't wired into real UI yet (that's Milestone 8, once there's an
+actual uploaded route with genuine elevation changes to feed it), so a full
+visual check with real data is still pending; the automated geometry check
+is what's verifiable now.
+
+### Testing Recharts components at all required two jsdom polyfills
+
+Every chart test initially failed with `<ResponsiveContainer>` rendering an
+empty `<div>` — jsdom has no `ResizeObserver` (which `ResponsiveContainer`
+uses to measure its container) and never computes real layout (every
+element's `clientWidth`/`clientHeight` is always `0`). `setupTests.ts`
+stubs both: a fixed `clientWidth`/`clientHeight` on `HTMLElement.prototype`,
+and a minimal `ResizeObserver` polyfill whose `observe()` synchronously
+invokes its callback with that fixed size. Without the polyfill actually
+*calling* the callback (an easy thing to half-do — a no-op stub satisfies
+the type but never fires), `ResponsiveContainer` waits forever for a size
+report that never comes. This is a one-time setup cost that now unblocks
+testing any future component built on `ResponsiveContainer`, not just
+today's four chart components.
+
+### A production bundle-size note, deliberately not fixed yet
+
+`npm run build` now warns about a >500kB chunk (Recharts is not small).
+Worth knowing about, not worth solving mid-build: the standard fix (route-
+level code-splitting via dynamic `import()`, e.g. lazy-loading the
+Simulator page's chart bundle separately from the About/Methodology pages)
+is real, but premature here — better to make it once the app's full shape
+is known (Milestone 9's CI/CD or a later polish pass) than to guess at chunk
+boundaries now.
+
+### Try it yourself
+
+```sh
+npm test -- src/components/charts
+npm run dev   # Simulator -> Static Analysis / Static Power Breakdown tabs
+```
+
+Try temporarily setting `isAnimationActive={false}` on one of the `<Line>`
+elements in `VelocityPowerChart` and reloading — a good way to see directly
+what the "animation caught mid-draw" phenomenon above actually looks like,
+by comparing a screenshot taken instantly against one with the animation
+disabled entirely.

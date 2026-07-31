@@ -37,6 +37,6 @@ describe('App', () => {
     await user.click(screen.getByRole('tab', { name: /static analysis/i }));
 
     expect(screen.getByRole('tab', { name: /static analysis/i })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText(/static comparison table/i)).toBeInTheDocument();
+    expect(screen.getByText(/velocity vs\. mechanical power output/i)).toBeInTheDocument();
   });
 });
