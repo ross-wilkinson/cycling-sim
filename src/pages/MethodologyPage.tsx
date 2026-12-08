@@ -160,7 +160,7 @@ export function MethodologyPage() {
           </li>
           <li>
             Péronnet, F., &amp; Massicotte, D. (1991). Table of nonprotein respiratory quotient: an update.{' '}
-            <a href="https://www.researchgate.net/publication/21510946" target="_blank" rel="noreferrer" className="link-accent">
+            <a href="https://pubmed.ncbi.nlm.nih.gov/1645211/" target="_blank" rel="noreferrer" className="link-accent">
               Canadian Journal of Sport Sciences, 16(1), 23–29.
             </a>{' '}
             — source of the metabolic-power-to-VO2 conversion constant (348.67).
