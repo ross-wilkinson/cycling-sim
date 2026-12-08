@@ -7,6 +7,8 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   base: '/cycling-sim/',
   plugins: [react()],
+  // Source PDFs dropped into papers/ can be locked while they copy, which crashes the file watcher.
+  server: { watch: { ignored: ['**/papers/**'] } },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setupTests.ts'],
