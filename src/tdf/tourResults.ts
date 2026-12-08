@@ -37,10 +37,32 @@ export interface StageOutcome {
   bunchFinish: boolean;
 }
 
+/**
+ * A stage where the bunch decides which type comes out ahead. If the type that
+ * wins when everyone rides alone differs from the type that wins in the bunch,
+ * an early break of the solo winner's type has something to gain: riding away
+ * turns the flat roads, where the bunch would hide its advantage, back into time.
+ */
+export interface BreakawaySignal {
+  /** The type that comes out ahead when every rider rides alone. */
+  type: ArchetypeName;
+  /** The type that comes out ahead in the bunch. */
+  bunchType: ArchetypeName;
+  /** Alone, how far `type` finishes ahead of `bunchType` (s). */
+  gainAloneS: number;
+  /** In the bunch, how far `type` finishes behind `bunchType` (s). */
+  lossInBunchS: number;
+}
+
 export interface TourOutcome {
   reference: PelotonReference;
   classification: Classification;
-  stages: StageOutcome[];
+  /** Road stages ridden in the bunch below the gradient threshold; time trials alone. */
+  bunch: StageOutcome[];
+  /** Every stage ridden alone. */
+  solo: StageOutcome[];
+  /** Per stage: set when the bunch flips which type comes out ahead (never for time trials). */
+  breakaway: (BreakawaySignal | null)[];
 }
 
 function median(values: number[]): number {
@@ -60,19 +82,38 @@ export function pelotonReference(riders: TourRider[]): PelotonReference {
   };
 }
 
+function summarize(timesS: Float64Array, typeOf: ArchetypeName[]): StageOutcome {
+  let bestRider = 0;
+  timesS.forEach((t, i) => {
+    if (t < timesS[bestRider]!) bestRider = i;
+  });
+  const medians = Object.fromEntries(
+    ARCHETYPE_ORDER.map((name) => {
+      const own = [...timesS].filter((_, i) => typeOf[i] === name);
+      return [name, own.length ? median(own) : Infinity];
+    }),
+  ) as Record<ArchetypeName, number>;
+  const fastest = Math.min(...Object.values(medians));
+  const bestType = ARCHETYPE_ORDER.find((n) => medians[n] === fastest)!;
+  const typeGapS = Object.fromEntries(ARCHETYPE_ORDER.map((n) => [n, medians[n] - fastest])) as Record<ArchetypeName, number>;
+  const bunchFinish = Math.max(...timesS) - timesS[bestRider]! < 1;
+  return { timesS, bestRider, typeGapS, bestType, bunchFinish };
+}
+
 /**
  * Every rider on the start list rides every stage at the same relative effort,
- * with their own height and mass. Time trials are always ridden alone. On road
- * stages, `bunchBelowGradientPct` (when set) puts everyone in the bunch on
- * roads flatter than that, so gaps open only on the climbs. Extra routes (an
- * uploaded course) count as road stages and are appended after the Tour stages.
+ * with their own height and mass, twice: once alone and once in the bunch,
+ * where everyone rides at the bunch's speed on roads flatter than
+ * `bunchBelowGradientPct`, so gaps open only on the climbs. Time trials are
+ * always ridden alone. Extra routes (an uploaded course) count as road stages
+ * and are appended after the Tour stages.
  */
 export function computeTour(
   stages: TourStage[],
   riders: TourRider[],
   settings: ArchetypeSettings,
   extraRoutes: Route[] = [],
-  bunchBelowGradientPct: number | null = null,
+  bunchBelowGradientPct = 4,
 ): TourOutcome {
   const reference = pelotonReference(riders);
   const classification = classifyBySuitability(
@@ -82,43 +123,38 @@ export function computeTour(
   );
   const terrains: StageTerrain[] = [...stages.map(stageTerrain), ...extraRoutes.map(terrainFromRoute)];
   const bands = new Set(terrains.flatMap((t) => t.bands));
-  const times = terrains.map(() => new Float64Array(riders.length));
-  const bunch =
-    bunchBelowGradientPct === null
-      ? undefined
-      : {
-          table: speedTable(toRiderConfig(buildRider('All-Rounder', reference.heightM, reference.massKg, reference, settings), settings, 1.2), bands),
-          belowGradientPct: bunchBelowGradientPct,
-        };
-  const solo = terrains.map((_, s) => s < stages.length && isTimeTrial(stages[s]!));
+  const bunchTimes = terrains.map(() => new Float64Array(riders.length));
+  const soloTimes = terrains.map(() => new Float64Array(riders.length));
+  const bunch = {
+    table: speedTable(
+      toRiderConfig(buildRider('All-Rounder', reference.heightM, reference.massKg, reference, settings), settings, 1.2),
+      bands,
+    ),
+    belowGradientPct: bunchBelowGradientPct,
+  };
+  const timeTrial = terrains.map((_, s) => s < stages.length && isTimeTrial(stages[s]!));
   riders.forEach((r, i) => {
     const config = toRiderConfig(buildRider('Climber', r.heightM, r.massKg, reference, settings), settings, 1.2);
     const table = speedTable(config, bands);
     terrains.forEach((t, s) => {
-      times[s]![i] = stageTimeS(t, table, solo[s] ? undefined : bunch);
+      const alone = stageTimeS(t, table);
+      soloTimes[s]![i] = alone;
+      bunchTimes[s]![i] = timeTrial[s] ? alone : stageTimeS(t, table, bunch);
     });
   });
 
   const typeOf = riders.map((r) => classification.type.get(riderId(r))!);
-  return {
-    reference,
-    classification,
-    stages: times.map((timesS) => {
-      let bestRider = 0;
-      timesS.forEach((t, i) => {
-        if (t < timesS[bestRider]!) bestRider = i;
-      });
-      const medians = Object.fromEntries(
-        ARCHETYPE_ORDER.map((name) => {
-          const own = [...timesS].filter((_, i) => typeOf[i] === name);
-          return [name, own.length ? median(own) : Infinity];
-        }),
-      ) as Record<ArchetypeName, number>;
-      const fastest = Math.min(...Object.values(medians));
-      const bestType = ARCHETYPE_ORDER.find((n) => medians[n] === fastest)!;
-      const typeGapS = Object.fromEntries(ARCHETYPE_ORDER.map((n) => [n, medians[n] - fastest])) as Record<ArchetypeName, number>;
-      const bunchFinish = Math.max(...timesS) - timesS[bestRider]! < 1;
-      return { timesS, bestRider, typeGapS, bestType, bunchFinish };
-    }),
-  };
+  const bunchOut = bunchTimes.map((t) => summarize(t, typeOf));
+  const soloOut = soloTimes.map((t) => summarize(t, typeOf));
+  const breakaway = bunchOut.map((b, s) => {
+    const a = soloOut[s]!;
+    if (timeTrial[s] || a.bestType === b.bestType) return null;
+    return {
+      type: a.bestType,
+      bunchType: b.bestType,
+      gainAloneS: a.typeGapS[b.bestType],
+      lossInBunchS: b.typeGapS[a.bestType],
+    };
+  });
+  return { reference, classification, bunch: bunchOut, solo: soloOut, breakaway };
 }

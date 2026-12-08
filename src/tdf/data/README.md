@@ -21,3 +21,13 @@ Known issues, handled in the scripts:
   2,114 m. The stage carries a note saying so.
 - 2026 stages 3-5: the index links are dead; the `-route.gpx` versions of the same files were used.
 - 2027 stages 20 and 21: the listed distances disagree with the GPX files, which match the towns.
+
+Known limits of the data:
+
+- Wikidata has a mass for 75% of the 2022 riders but only 38% of the 2026 riders. An estimated mass
+  sits exactly on the height-mass line, so it hides how heavy or light a rider is for their height.
+  That is what decides the flat roads, so years with more estimates show smaller gaps between types:
+  the flat-road spread between the climber and rouleur groups is 1.6% in 2022 and 0.6% in 2026.
+- Hand-entered heights and masses go in `cycling-sim-data/riders/manual_body_data.csv`, which
+  `list_missing_body_data.py` creates with every rider who needs one. `build_riders.py` uses them
+  ahead of Wikidata.

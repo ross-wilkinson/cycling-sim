@@ -1,14 +1,37 @@
 import { useDeferredValue, useEffect, useId, useMemo, useState } from 'react';
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceDot,
+  ResponsiveContainer,
+  Scatter,
+  ScatterChart,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { useCourseContext } from '../context/courseContext';
 import { CHART_COLORS } from '../styles/chartTheme';
 import { DEFAULT_ARCHETYPE_SETTINGS, type ArchetypeSettings } from '../tdf/archetypeModel';
 import { ARCHETYPE_ORDER, type ArchetypeName } from '../tdf/kmeans';
-import { TOUR_YEARS, isTimeTrial, loadTourRiders, loadTourYear, type TourStage, type TourYearId } from '../tdf/tour';
-import { computeTour, riderId, type TourRider } from '../tdf/tourResults';
+import {
+  TOUR_YEARS,
+  findClimbs,
+  isTimeTrial,
+  loadTourRiders,
+  loadTourYear,
+  type Climb,
+  type TourStage,
+  type TourYearId,
+} from '../tdf/tour';
+import { computeTour, riderId, type BreakawaySignal, type TourRider } from '../tdf/tourResults';
 
 /** Validated (dataviz validate_palette, dark, all pairs) against the app surface #12161f. */
-const ARCHETYPE_STYLE: Record<ArchetypeName, { color: string; shape: 'circle' | 'triangle' | 'square'; plural: string }> = {
+const ARCHETYPE_STYLE: Record<
+  ArchetypeName,
+  { color: string; shape: 'circle' | 'triangle' | 'square'; plural: string }
+> = {
   Climber: { color: '#0ea5e9', shape: 'circle', plural: 'Climbers' },
   'All-Rounder': { color: '#d97706', shape: 'triangle', plural: 'All-rounders' },
   Rouleur: { color: '#a855f7', shape: 'square', plural: 'Rouleurs' },
@@ -31,8 +54,17 @@ function formatTime(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
 
-const fmtMass = (r: TourRider) => `${r.massKg.toFixed(1)} kg${r.massEstimated ? ' (estimated)' : ''}`;
-const fmtHeight = (r: TourRider) => `${Math.round(r.heightM * 100)} cm${r.heightEstimated ? ' (estimated)' : ''}`;
+const fmtMass = (r: TourRider) =>
+  `${r.massKg.toFixed(1)} kg${r.massEstimated ? ' (estimated)' : ''}`;
+const fmtHeight = (r: TourRider) =>
+  `${Math.round(r.heightM * 100)} cm${r.heightEstimated ? ' (estimated)' : ''}`;
+const bmi = (r: TourRider) => r.massKg / (r.heightM * r.heightM);
+
+function ordinal(n: number): string {
+  const tens = n % 100;
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${suffix}`;
+}
 
 interface SliderProps {
   label: string;
@@ -84,7 +116,12 @@ function VariableCard({ title, why, lockLabel, locked, onLock, children }: Varia
         <h3 className="text-sm font-semibold text-fg">{title}</h3>
         {lockLabel && onLock && (
           <label className="flex items-center gap-1.5 text-xs text-fg-muted">
-            <input type="checkbox" checked={locked} onChange={(e) => onLock(e.target.checked)} className="accent-accent" />
+            <input
+              type="checkbox"
+              checked={locked}
+              onChange={(e) => onLock(e.target.checked)}
+              className="accent-accent"
+            />
             {lockLabel}
           </label>
         )}
@@ -112,9 +149,15 @@ function RiderMarker(props: { cx?: number; cy?: number; payload?: MarkerPayload 
     stroke: payload.selected ? '#e8ebf1' : color,
     strokeWidth: payload.selected ? 2.5 : 1.5,
   };
-  if (shape === 'square') return <rect x={cx - r} y={cy - r} width={2 * r} height={2 * r} rx={1} {...common} />;
+  if (shape === 'square')
+    return <rect x={cx - r} y={cy - r} width={2 * r} height={2 * r} rx={1} {...common} />;
   if (shape === 'triangle')
-    return <polygon points={`${cx},${cy - r * 1.15} ${cx + r},${cy + r * 0.85} ${cx - r},${cy + r * 0.85}`} {...common} />;
+    return (
+      <polygon
+        points={`${cx},${cy - r * 1.15} ${cx + r},${cy + r * 0.85} ${cx - r},${cy + r * 0.85}`}
+        {...common}
+      />
+    );
   return <circle cx={cx} cy={cy} r={r} {...common} />;
 }
 
@@ -126,13 +169,23 @@ interface RiderPoint extends MarkerPayload {
   detail: string;
 }
 
-function RiderTooltip({ active, payload }: { active?: boolean; payload?: readonly { payload?: RiderPoint }[] }) {
+function RiderTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: readonly { payload?: RiderPoint }[];
+}) {
   const p = active ? payload?.[0]?.payload : undefined;
   if (!p) return null;
   return (
     <div
       className="rounded-md px-3 py-2 text-xs leading-relaxed"
-      style={{ background: CHART_COLORS.tooltipBg, border: `1px solid ${CHART_COLORS.tooltipBorder}`, color: '#e8ebf1' }}
+      style={{
+        background: CHART_COLORS.tooltipBg,
+        border: `1px solid ${CHART_COLORS.tooltipBorder}`,
+        color: '#e8ebf1',
+      }}
     >
       <div className="font-semibold">{p.name}</div>
       <div style={{ color: CHART_COLORS.axis }}>
@@ -143,7 +196,11 @@ function RiderTooltip({ active, payload }: { active?: boolean; payload?: readonl
   );
 }
 
-const tooltipStyle = { background: CHART_COLORS.tooltipBg, border: `1px solid ${CHART_COLORS.tooltipBorder}`, fontSize: 12 };
+const tooltipStyle = {
+  background: CHART_COLORS.tooltipBg,
+  border: `1px solid ${CHART_COLORS.tooltipBorder}`,
+  fontSize: 12,
+};
 
 function TypeLegend() {
   return (
@@ -151,7 +208,11 @@ function TypeLegend() {
       {ARCHETYPE_ORDER.map((name) => (
         <li key={name} className="flex items-center gap-1.5">
           <svg width="14" height="14" aria-hidden="true">
-            <RiderMarker cx={7} cy={7} payload={{ type: name, estimated: false, selected: false }} />
+            <RiderMarker
+              cx={7}
+              cy={7}
+              payload={{ type: name, estimated: false, selected: false }}
+            />
           </svg>
           {name}
         </li>
@@ -166,46 +227,128 @@ function TypeLegend() {
   );
 }
 
+/** Climbs worth a marker: HC to category 3. Category 4 rises would crowd hilly stages. */
+const MARKED_CATEGORIES = new Set<Climb['category']>(['HC', '1', '2', '3']);
+
+function climbTitle(c: Climb): string {
+  const name = c.category === 'HC' ? 'Hors catégorie' : `Category ${c.category}`;
+  return `${name}: ${c.lengthKm.toFixed(1)} km at ${c.averageGradientPct.toFixed(1)}%, summit ${c.summitElevationM.toLocaleString('en-US')} m at km ${c.summitKm.toFixed(0)}`;
+}
+
+function ClimbMarker(props: { cx?: number; cy?: number; climb: Climb }) {
+  const { cx = 0, cy = 0, climb } = props;
+  const y = cy - 14;
+  return (
+    <g>
+      <title>{climbTitle(climb)}</title>
+      <line x1={cx} x2={cx} y1={cy - 4} y2={y + 9} stroke={CHART_COLORS.axis} strokeWidth={1} />
+      <circle
+        cx={cx}
+        cy={y}
+        r={9}
+        fill={CHART_COLORS.tooltipBg}
+        stroke={CHART_COLORS.elevationStroke}
+        strokeWidth={1.5}
+      />
+      <text
+        x={cx}
+        y={y}
+        dy="0.35em"
+        textAnchor="middle"
+        fontSize={11}
+        fontWeight={600}
+        fill="#e8ebf1"
+      >
+        {climb.category === 'HC' ? 'H' : climb.category}
+      </text>
+    </g>
+  );
+}
+
 function StageProfileChart({ stage }: { stage: TourStage }) {
+  const climbs = useMemo(
+    () => findClimbs(stage).filter((c) => MARKED_CATEGORIES.has(c.category)),
+    [stage],
+  );
   const data = useMemo(() => {
     const every = Math.max(1, Math.round(500 / stage.stepM));
     const out: { km: number; m: number }[] = [];
     stage.elevationM.forEach((m, i) => {
-      if (i % every === 0 || i === stage.elevationM.length - 1) out.push({ km: Number(((i * stage.stepM) / 1000).toFixed(1)), m });
+      if (i % every === 0 || i === stage.elevationM.length - 1)
+        out.push({ km: Number(((i * stage.stepM) / 1000).toFixed(1)), m });
     });
     return out;
   }, [stage]);
   return (
-    <div className="h-44 rounded-lg border border-border bg-surface p-2">
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 8, right: 16, bottom: 4, left: 0 }}>
-          <CartesianGrid stroke={CHART_COLORS.grid} vertical={false} />
-          <XAxis dataKey="km" type="number" domain={[0, 'dataMax']} stroke={CHART_COLORS.axis} tick={{ fontSize: 12 }} unit=" km" />
-          <YAxis stroke={CHART_COLORS.axis} tick={{ fontSize: 12 }} unit=" m" width={64} />
-          <Tooltip
-            contentStyle={tooltipStyle}
-            itemStyle={{ color: '#e8ebf1' }}
-            labelFormatter={(km) => `${km} km`}
-            formatter={(m) => [`${m} m`, 'Elevation']}
-          />
-          <Area
-            type="monotone"
-            dataKey="m"
-            stroke={CHART_COLORS.elevationStroke}
-            strokeWidth={2}
-            fill={CHART_COLORS.elevationFill}
-            isAnimationActive={false}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
+    <figure>
+      <div className="h-48 rounded-lg border border-border bg-surface p-2">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={data} margin={{ top: 28, right: 16, bottom: 4, left: 0 }}>
+            <CartesianGrid stroke={CHART_COLORS.grid} vertical={false} />
+            <XAxis
+              dataKey="km"
+              type="number"
+              domain={[0, 'dataMax']}
+              stroke={CHART_COLORS.axis}
+              tick={{ fontSize: 12 }}
+              unit=" km"
+            />
+            <YAxis stroke={CHART_COLORS.axis} tick={{ fontSize: 12 }} unit=" m" width={64} />
+            <Tooltip
+              contentStyle={tooltipStyle}
+              itemStyle={{ color: '#e8ebf1' }}
+              labelFormatter={(km) => `${km} km`}
+              formatter={(m) => [`${m} m`, 'Elevation']}
+            />
+            <Area
+              type="monotone"
+              dataKey="m"
+              stroke={CHART_COLORS.elevationStroke}
+              strokeWidth={2}
+              fill={CHART_COLORS.elevationFill}
+              isAnimationActive={false}
+            />
+            {climbs.map((c) => (
+              <ReferenceDot
+                key={c.summitKm}
+                x={Number(c.summitKm.toFixed(1))}
+                y={c.summitElevationM}
+                ifOverflow="visible"
+                shape={(p: { cx?: number; cy?: number }) => (
+                  <ClimbMarker cx={p.cx} cy={p.cy} climb={c} />
+                )}
+              />
+            ))}
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      {climbs.length > 0 && (
+        <figcaption className="mt-1.5 text-xs text-fg-subtle">
+          Circles mark climbs: H is hors catégorie, 1 to 3 the category. Categories are estimated
+          from each climb&rsquo;s length and gradient with Strava&rsquo;s rule, so they can differ
+          from the Tour&rsquo;s own. Hover a circle for the climb.
+        </figcaption>
+      )}
+    </figure>
   );
 }
 
 interface RiderScatterProps {
   points: Record<ArchetypeName, RiderPoint[]>;
-  x: { label: string; unit: string; domain?: [number, number]; ticks?: number[]; decimals?: number };
-  y: { label?: string; unit: string; domain?: [number, number]; ticks?: number[]; decimals?: number };
+  x: {
+    label: string;
+    unit: string;
+    domain?: [number, number];
+    ticks?: number[];
+    decimals?: number;
+  };
+  y: {
+    label?: string;
+    unit: string;
+    domain?: [number, number];
+    ticks?: number[];
+    decimals?: number;
+  };
 }
 
 function RiderScatter({ points, x, y }: RiderScatterProps) {
@@ -220,10 +363,18 @@ function RiderScatter({ points, x, y }: RiderScatterProps) {
           domain={x.domain ?? ['auto', 'auto']}
           ticks={x.ticks}
           allowDecimals={x.decimals !== undefined}
-          tickFormatter={x.decimals !== undefined ? (v: number) => v.toFixed(x.decimals) : undefined}
+          tickFormatter={
+            x.decimals !== undefined ? (v: number) => v.toFixed(x.decimals) : undefined
+          }
           stroke={CHART_COLORS.axis}
           tick={{ fontSize: 12 }}
-          label={{ value: x.label, position: 'insideBottom', offset: -14, fill: CHART_COLORS.axis, fontSize: 12 }}
+          label={{
+            value: x.label,
+            position: 'insideBottom',
+            offset: -14,
+            fill: CHART_COLORS.axis,
+            fontSize: 12,
+          }}
         />
         <YAxis
           type="number"
@@ -232,22 +383,139 @@ function RiderScatter({ points, x, y }: RiderScatterProps) {
           domain={y.domain ?? ['auto', 'auto']}
           ticks={y.ticks}
           allowDecimals={y.decimals !== undefined}
-          tickFormatter={y.decimals !== undefined ? (v: number) => v.toFixed(y.decimals) : undefined}
+          tickFormatter={
+            y.decimals !== undefined ? (v: number) => v.toFixed(y.decimals) : undefined
+          }
           stroke={CHART_COLORS.axis}
           tick={{ fontSize: 12 }}
           width={64}
-          label={y.label ? { value: y.label, angle: -90, position: 'insideLeft', fill: CHART_COLORS.axis, fontSize: 12 } : undefined}
+          label={
+            y.label
+              ? {
+                  value: y.label,
+                  angle: -90,
+                  position: 'insideLeft',
+                  fill: CHART_COLORS.axis,
+                  fontSize: 12,
+                }
+              : undefined
+          }
         />
-        <Tooltip content={RiderTooltip} cursor={{ stroke: CHART_COLORS.axis, strokeDasharray: '3 3' }} />
+        <Tooltip
+          content={RiderTooltip}
+          cursor={{ stroke: CHART_COLORS.axis, strokeDasharray: '3 3' }}
+        />
         {ARCHETYPE_ORDER.map((n) => (
-          <Scatter key={n} name={n} data={points[n]} shape={RiderMarker} isAnimationActive={false} />
+          <Scatter
+            key={n}
+            name={n}
+            data={points[n]}
+            shape={RiderMarker}
+            isAnimationActive={false}
+          />
         ))}
       </ScatterChart>
     </ResponsiveContainer>
   );
 }
 
-const emptyGroups = (): Record<ArchetypeName, RiderPoint[]> => ({ Climber: [], 'All-Rounder': [], Rouleur: [] });
+/** Which type a break would suit on a stage, with a bar scaled to the Tour's biggest gain. */
+function BreakawayCell({ signal, maxEdgeS }: { signal: BreakawaySignal | null; maxEdgeS: number }) {
+  if (!signal)
+    return (
+      <span className="text-fg-subtle" aria-label="No type gains by riding alone">
+        &ndash;
+      </span>
+    );
+  const style = ARCHETYPE_STYLE[signal.type];
+  return (
+    <div className="min-w-24">
+      <div className="whitespace-nowrap text-fg">{style.plural}</div>
+      <div className="whitespace-nowrap text-xs text-fg-subtle">
+        {formatGap(signal.gainAloneS)} alone
+      </div>
+      <div
+        aria-hidden="true"
+        className="mt-1 h-1 rounded-full"
+        style={{
+          width: `${Math.max(6, (100 * signal.gainAloneS) / maxEdgeS)}%`,
+          background: style.color,
+        }}
+      />
+    </div>
+  );
+}
+
+interface AloneOrBunchProps {
+  bunch: Record<ArchetypeName, number>;
+  solo: Record<ArchetypeName, number>;
+  signal: BreakawaySignal | null;
+}
+
+/** One stage ridden both ways: the type gaps in the bunch next to the type gaps alone. */
+function AloneOrBunch({ bunch, solo, signal }: AloneOrBunchProps) {
+  const bunchBest = ARCHETYPE_ORDER.find((n) => bunch[n] < 0.5)!;
+  return (
+    <div className="mt-4 grid gap-4 sm:grid-cols-[auto_1fr] sm:items-start">
+      <table className="text-sm tabular-nums">
+        <caption className="mb-1 text-left text-xs text-fg-muted">
+          Type gaps, ridden two ways
+        </caption>
+        <thead className="text-left text-fg-muted">
+          <tr>
+            <th className="py-1 pr-4 font-medium">Type</th>
+            <th className="py-1 pr-4 font-medium">In the bunch</th>
+            <th className="py-1 font-medium">Alone</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ARCHETYPE_ORDER.map((n) => (
+            <tr key={n} className="border-t border-border">
+              <th scope="row" className="py-1 pr-4 text-left font-normal text-fg">
+                {ARCHETYPE_STYLE[n].plural}
+              </th>
+              <td
+                className={`py-1 pr-4 ${bunch[n] < 0.5 ? 'font-semibold text-fg' : 'text-fg-muted'}`}
+              >
+                {formatGap(bunch[n])}
+              </td>
+              <td className={`py-1 ${solo[n] < 0.5 ? 'font-semibold text-fg' : 'text-fg-muted'}`}>
+                {formatGap(solo[n])}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-sm leading-relaxed text-fg-muted">
+        {signal ? (
+          <>
+            Riding away from the bunch is worth most to{' '}
+            {ARCHETYPE_STYLE[signal.type].plural.toLowerCase()} here. Alone, they would finish{' '}
+            {formatGap(signal.gainAloneS).slice(1)} ahead of{' '}
+            {ARCHETYPE_STYLE[signal.bunchType].plural.toLowerCase()}.{' '}
+            {signal.lossInBunchS < 0.5
+              ? 'In the bunch, everyone finishes together.'
+              : `In the bunch, they finish ${formatGap(signal.lossInBunchS).slice(1)} behind.`}{' '}
+            So a break of {ARCHETYPE_STYLE[signal.type].plural.toLowerCase()} has the most to gain
+            on this stage. The model has no drafting, so it can&rsquo;t say whether the break stays
+            away.
+          </>
+        ) : (
+          <>
+            {ARCHETYPE_STYLE[bunchBest].plural} come out ahead whether the riders ride alone or in
+            the bunch, so no type gains time by riding away.
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
+const emptyGroups = (): Record<ArchetypeName, RiderPoint[]> => ({
+  Climber: [],
+  'All-Rounder': [],
+  Rouleur: [],
+});
 
 type Loaded = { year: TourYearId; stages: TourStage[]; riders: TourRider[]; startListYear: number };
 
@@ -259,7 +527,7 @@ export function TourModePage() {
   const [settings, setSettings] = useState<ArchetypeSettings>(DEFAULT_ARCHETYPE_SETTINGS);
   const [inBunch, setInBunch] = useState(true);
   const [bunchPct, setBunchPct] = useState(4);
-  const model = useMemo(() => ({ settings, bunch: inBunch ? bunchPct : null }), [settings, inBunch, bunchPct]);
+  const model = useMemo(() => ({ settings, bunchPct }), [settings, bunchPct]);
   const deferredModel = useDeferredValue(model);
   const { file } = useCourseContext();
   const set = <K extends keyof ArchetypeSettings>(key: K, value: ArchetypeSettings[K]) =>
@@ -269,7 +537,8 @@ export function TourModePage() {
   useEffect(() => {
     let live = true;
     Promise.all([loadTourYear(year), loadTourRiders(year)]).then(([y, r]) => {
-      if (live) setLoaded({ year, stages: y.stages, riders: r.riders, startListYear: r.startListYear });
+      if (live)
+        setLoaded({ year, stages: y.stages, riders: r.riders, startListYear: r.startListYear });
     });
     return () => {
       live = false;
@@ -279,7 +548,16 @@ export function TourModePage() {
   const data = loaded?.year === year ? loaded : null;
   const extraRoutes = useMemo(() => (file.route ? [file.route] : []), [file.route]);
   const outcome = useMemo(
-    () => (data ? computeTour(data.stages, data.riders, deferredModel.settings, extraRoutes, deferredModel.bunch) : null),
+    () =>
+      data
+        ? computeTour(
+            data.stages,
+            data.riders,
+            deferredModel.settings,
+            extraRoutes,
+            deferredModel.bunchPct,
+          )
+        : null,
     [data, deferredModel, extraRoutes],
   );
   const updating = model !== deferredModel;
@@ -287,8 +565,14 @@ export function TourModePage() {
   const stageCount = data?.stages.length ?? 0;
   const safeStage = Math.min(stageIndex, Math.max(0, stageCount - 1));
   const selectedStage = data?.stages[safeStage] ?? null;
-  const stageOutcome = outcome && selectedStage ? outcome.stages[safeStage]! : null;
-  const typeOf = (r: TourRider): ArchetypeName => outcome?.classification.type.get(riderId(r)) ?? 'All-Rounder';
+  const shown = outcome ? (inBunch ? outcome.bunch : outcome.solo) : null;
+  const stageOutcome = shown && selectedStage ? shown[safeStage]! : null;
+  const breakaway = outcome && inBunch ? outcome.breakaway : null;
+  const maxEdgeS = breakaway
+    ? Math.max(1, ...breakaway.slice(0, stageCount).map((k) => k?.gainAloneS ?? 0))
+    : 1;
+  const typeOf = (r: TourRider): ArchetypeName =>
+    outcome?.classification.type.get(riderId(r)) ?? 'All-Rounder';
   const selectedRider = data?.riders.find((r) => r.name === selectedName) ?? null;
   const selectedIndex = data && selectedRider ? data.riders.indexOf(selectedRider) : -1;
 
@@ -317,7 +601,13 @@ export function TourModePage() {
   const roadPoints = emptyGroups();
   if (data && outcome) {
     for (const r of data.riders) {
-      const base = { name: r.name, team: r.team, type: typeOf(r), estimated: r.massEstimated, selected: r.name === selectedName };
+      const base = {
+        name: r.name,
+        team: r.team,
+        type: typeOf(r),
+        estimated: r.massEstimated,
+        selected: r.name === selectedName,
+      };
       const climb = outcome.classification.climbPct.get(riderId(r))!;
       const flat = outcome.classification.flatPct.get(riderId(r))!;
       const pct = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
@@ -325,7 +615,7 @@ export function TourModePage() {
         ...base,
         x: Number(r.massKg.toFixed(1)),
         y: Math.round(r.heightM * 100),
-        detail: `${fmtHeight(r)}, ${fmtMass(r)}`,
+        detail: `${fmtHeight(r)}, ${fmtMass(r)}, BMI ${bmi(r).toFixed(1)}`,
       });
       roadPoints[base.type].push({
         ...base,
@@ -340,14 +630,18 @@ export function TourModePage() {
     data && outcome
       ? ARCHETYPE_ORDER.map((name) => {
           const own = data.riders.filter((r) => typeOf(r) === name);
-          const avg = (f: (r: TourRider) => number) => own.reduce((s, r) => s + f(r), 0) / Math.max(1, own.length);
+          const avg = (f: (r: TourRider) => number) =>
+            own.reduce((s, r) => s + f(r), 0) / Math.max(1, own.length);
           const masses = own.map((r) => r.massKg).sort((a, b) => a - b);
           return {
             name,
             count: own.length,
             height: avg((r) => r.heightM),
             mass: avg((r) => r.massKg),
-            massRange: masses.length ? `${masses[0]!.toFixed(0)}–${masses.at(-1)!.toFixed(0)} kg` : '–',
+            bmi: avg(bmi),
+            massRange: masses.length
+              ? `${masses[0]!.toFixed(0)}–${masses.at(-1)!.toFixed(0)} kg`
+              : '–',
             estimated: own.filter((r) => r.massEstimated).length,
           };
         })
@@ -358,17 +652,23 @@ export function TourModePage() {
   const pctTicks = (groups: Record<ArchetypeName, RiderPoint[]>, key: 'x' | 'y') => {
     const all = Object.values(groups).flat();
     const span = Math.max(1, Math.ceil(Math.max(0, ...all.map((p) => Math.abs(p[key])))));
-    return { domain: [-span, span] as [number, number], ticks: Array.from({ length: 2 * span + 1 }, (_, i) => i - span) };
+    return {
+      domain: [-span, span] as [number, number],
+      ticks: Array.from({ length: 2 * span + 1 }, (_, i) => i - span),
+    };
   };
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-8">
+    <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-8">
       <header className="max-w-3xl">
-        <h1 className="mb-2 text-3xl font-bold tracking-tight text-fg">Which riders suit which stage?</h1>
+        <h1 className="mb-2 text-3xl font-bold tracking-tight text-fg">
+          Which riders suit which stage?
+        </h1>
         <p className="text-base leading-relaxed text-fg-muted">
-          Pick a Tour de France from 2022 to 2027. Every rider on the start list rides every stage at the same relative
-          effort, with their own height and weight. The gaps that open up come from body size and the road, and nothing
-          else. Lock any variable to hold it equal for everyone.
+          Pick a Tour de France from 2022 to 2027. Every rider on the start list rides every stage
+          at the same relative effort, with their own height and weight. The gaps that open up come
+          from body size and the road, and nothing else. Lock any variable to hold it equal for
+          everyone.
         </p>
       </header>
 
@@ -389,7 +689,9 @@ export function TourModePage() {
                     setStageIndex(0);
                   }}
                   className={`rounded-md border px-2.5 py-1 text-sm tabular-nums transition-colors ${
-                    y === year ? 'border-accent bg-accent text-on-accent' : 'border-border text-fg hover:border-accent'
+                    y === year
+                      ? 'border-accent bg-accent text-on-accent'
+                      : 'border-border text-fg hover:border-accent'
                   }`}
                 >
                   {y}
@@ -489,10 +791,15 @@ export function TourModePage() {
             locked={settings.lockMass}
             onLock={(v) => set('lockMass', v)}
           >
-            <p className="text-xs text-fg-subtle">Locking mass keeps each rider&rsquo;s height, so frontal area still differs.</p>
+            <p className="text-xs text-fg-subtle">
+              Locking mass keeps each rider&rsquo;s height, so frontal area still differs.
+            </p>
           </VariableCard>
 
-          <VariableCard title="Bike and tires" why="These are the same for every rider. They shift every time a little but barely change the gaps.">
+          <VariableCard
+            title="Bike and tires"
+            why="These are the same for every rider. They shift every time a little but barely change the gaps."
+          >
             <Slider
               label="Bike mass"
               value={settings.bikeMassKg}
@@ -526,8 +833,10 @@ export function TourModePage() {
                   The {year} Tour, stage by stage
                 </h2>
                 <p className="mb-4 text-sm text-fg-muted">
-                  A type&rsquo;s gap is its middle rider&rsquo;s time behind the fastest type&rsquo;s middle rider. Pick
-                  a stage to see every rider on it.
+                  A type&rsquo;s gap is its middle rider&rsquo;s time behind the fastest
+                  type&rsquo;s middle rider. Pick a stage to see every rider on it.
+                  {breakaway &&
+                    ' Suits a break names the type that would come out ahead if every rider rode alone, when the bunch favors a different type. The time is how far that type would finish ahead alone. The bar compares stages within this Tour.'}
                   {updating && <span className="ml-2 text-fg-subtle">Updating&hellip;</span>}
                 </p>
                 <div className="overflow-x-auto rounded-lg border border-border">
@@ -542,18 +851,28 @@ export function TourModePage() {
                           </th>
                         ))}
                         <th className="px-3 py-2 font-medium">Suits best</th>
-                        {selectedRider && <th className="px-3 py-2 font-medium">{selectedRider.name}</th>}
+                        {breakaway && <th className="px-3 py-2 font-medium">Suits a break</th>}
+                        {selectedRider && (
+                          <th className="whitespace-nowrap px-3 py-2 font-medium">
+                            {selectedRider.name}
+                          </th>
+                        )}
                       </tr>
                     </thead>
                     <tbody>
                       {[...data.stages, ...extraRoutes].map((item, i) => {
-                        const o = outcome.stages[i]!;
+                        const o = shown![i]!;
                         const best = data.riders[o.bestRider]!;
                         const stage = i < data.stages.length ? (item as TourStage) : null;
                         const active = stage !== null && i === safeStage;
-                        const km = stage ? stage.distanceKm : extraRoutes[i - data.stages.length]!.totalDistanceM / 1000;
+                        const km = stage
+                          ? stage.distanceKm
+                          : extraRoutes[i - data.stages.length]!.totalDistanceM / 1000;
                         return (
-                          <tr key={stage ? `s${stage.stage}` : `u${i}`} className={`border-t border-border ${active ? 'bg-surface-alt' : ''}`}>
+                          <tr
+                            key={stage ? `s${stage.stage}` : `u${i}`}
+                            className={`border-t border-border ${active ? 'bg-surface-alt' : ''}`}
+                          >
                             <th scope="row" className="px-3 py-2 text-left font-medium">
                               {stage ? (
                                 <button
@@ -562,7 +881,9 @@ export function TourModePage() {
                                   aria-label={`Stage ${stage.stage}`}
                                   onClick={() => setStageIndex(i)}
                                   className={`min-w-8 rounded-md border px-2 py-0.5 ${
-                                    active ? 'border-accent text-fg' : 'border-border text-fg-muted hover:border-accent'
+                                    active
+                                      ? 'border-accent text-fg'
+                                      : 'border-border text-fg-muted hover:border-accent'
                                   }`}
                                 >
                                   {stage.stage}
@@ -572,7 +893,9 @@ export function TourModePage() {
                               )}
                             </th>
                             <td className="px-3 py-2 text-fg">
-                              <div className="min-w-44">{stage ? stage.route : (file.fileName ?? 'Your course')}</div>
+                              <div className="min-w-40">
+                                {stage ? stage.route : (file.fileName ?? 'Your course')}
+                              </div>
                               <div className="text-xs text-fg-subtle">
                                 {stage
                                   ? `${stage.type} · ${km.toFixed(0)} km · ${stage.climbM.toLocaleString('en-US')} m up`
@@ -586,7 +909,10 @@ export function TourModePage() {
                             ) : (
                               <>
                                 {ARCHETYPE_ORDER.map((n) => (
-                                  <td key={n} className={`px-3 py-2 ${o.bestType === n ? 'font-semibold text-fg' : 'text-fg-muted'}`}>
+                                  <td
+                                    key={n}
+                                    className={`px-3 py-2 ${o.bestType === n ? 'font-semibold text-fg' : 'text-fg-muted'}`}
+                                  >
                                     {formatGap(o.typeGapS[n])}
                                   </td>
                                 ))}
@@ -596,11 +922,20 @@ export function TourModePage() {
                                 </td>
                               </>
                             )}
+                            {breakaway && (
+                              <td className="px-3 py-2">
+                                <BreakawayCell signal={breakaway[i] ?? null} maxEdgeS={maxEdgeS} />
+                              </td>
+                            )}
                             {selectedRider && (
-                              <td className="px-3 py-2 text-fg">
+                              <td className="whitespace-nowrap px-3 py-2 text-fg">
                                 {formatGap(o.timesS[selectedIndex]! - o.timesS[o.bestRider]!)}
                                 <div className="text-xs text-fg-subtle">
-                                  {1 + [...o.timesS].filter((t) => t < o.timesS[selectedIndex]!).length} of {data.riders.length}
+                                  {ordinal(
+                                    1 +
+                                      [...o.timesS].filter((t) => t < o.timesS[selectedIndex]!)
+                                        .length,
+                                  )}
                                 </div>
                               </td>
                             )}
@@ -618,26 +953,43 @@ export function TourModePage() {
                     Stage {selectedStage.stage}: {selectedStage.route}
                   </h2>
                   <p className="mb-4 text-sm text-fg-muted">
-                    {selectedStage.distanceKm.toFixed(0)} km with {selectedStage.climbM.toLocaleString('en-US')} m of
-                    climbing.{' '}
+                    {selectedStage.distanceKm.toFixed(0)} km with{' '}
+                    {selectedStage.climbM.toLocaleString('en-US')} m of climbing.{' '}
                     {isTimeTrial(selectedStage)
                       ? 'A time trial, so every rider rides alone.'
                       : inBunch
                         ? `A road stage, so riders shelter in the bunch on anything flatter than ${bunchPct.toFixed(1)}%.`
                         : 'A road stage, but here every rider rides it alone.'}
-                    {stageOutcome.bunchFinish && ' No climb is steep enough to split the bunch, so everyone finishes together. In the race, a sprint decides.'}
-                    {selectedStage.note && <span className="mt-1 block text-fg-subtle">Note: {selectedStage.note}</span>}
+                    {stageOutcome.bunchFinish &&
+                      ' No climb is steep enough to split the bunch, so everyone finishes together. In the race, a sprint decides.'}
+                    {selectedStage.note && (
+                      <span className="mt-1 block text-fg-subtle">Note: {selectedStage.note}</span>
+                    )}
                   </p>
                   <StageProfileChart stage={selectedStage} />
+                  {!isTimeTrial(selectedStage) && (
+                    <AloneOrBunch
+                      bunch={outcome.bunch[safeStage]!.typeGapS}
+                      solo={outcome.solo[safeStage]!.typeGapS}
+                      signal={outcome.breakaway[safeStage] ?? null}
+                    />
+                  )}
 
                   <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_240px]">
                     <div>
-                      <h3 className="mb-2 text-sm font-semibold text-fg">Every rider: time behind the best-suited rider</h3>
+                      <h3 className="mb-2 text-sm font-semibold text-fg">
+                        Every rider: time behind the best-suited rider
+                      </h3>
                       <TypeLegend />
                       <div className="mt-2 h-80 rounded-lg border border-border bg-surface p-2">
                         <RiderScatter
                           points={gapPoints}
-                          x={{ label: 'Body mass (kg)', unit: ' kg', domain: [50, 90], ticks: [50, 60, 70, 80, 90] }}
+                          x={{
+                            label: 'Body mass (kg)',
+                            unit: ' kg',
+                            domain: [50, 90],
+                            ticks: [50, 60, 70, 80, 90],
+                          }}
                           y={{ unit: ' min' }}
                         />
                       </div>
@@ -646,19 +998,26 @@ export function TourModePage() {
                       <h3 className="mb-2 text-sm font-semibold text-fg">Best suited</h3>
                       <ol className="flex flex-col gap-1 text-sm">
                         {ranking.slice(0, 10).map(({ rider, gapS }, k) => (
-                          <li key={rider.name} className="flex items-baseline justify-between gap-2">
+                          <li
+                            key={rider.name}
+                            className="flex items-baseline justify-between gap-2"
+                          >
                             <span className="truncate text-fg">
                               <span className="mr-1.5 tabular-nums text-fg-subtle">{k + 1}.</span>
                               {rider.name}
                               {rider.massEstimated && <span className="text-fg-subtle"> *</span>}
                             </span>
-                            <span className="shrink-0 tabular-nums text-fg-muted">{formatGap(gapS)}</span>
+                            <span className="shrink-0 tabular-nums text-fg-muted">
+                              {formatGap(gapS)}
+                            </span>
                           </li>
                         ))}
                       </ol>
                       <p className="mt-2 text-xs text-fg-subtle">
-                        Solo time for the best-suited rider: {formatTime(stageOutcome.timesS[stageOutcome.bestRider]!)}.
-                        {ranking.slice(0, 10).some((x) => x.rider.massEstimated) && ' * Mass estimated from height.'}
+                        Stage time for the best-suited rider:{' '}
+                        {formatTime(stageOutcome.timesS[stageOutcome.bestRider]!)}.
+                        {ranking.slice(0, 10).some((x) => x.rider.massEstimated) &&
+                          ' * Mass estimated from height.'}
                       </p>
                     </div>
                   </div>
@@ -668,29 +1027,40 @@ export function TourModePage() {
               <section aria-labelledby="peloton-heading">
                 <h2 id="peloton-heading" className="mb-1.5 text-lg font-semibold text-fg">
                   The {data.startListYear} start list
-                  {data.startListYear !== year && <span className="font-normal text-fg-muted"> (standing in for {year})</span>}
+                  {data.startListYear !== year && (
+                    <span className="font-normal text-fg-muted"> (standing in for {year})</span>
+                  )}
                 </h2>
                 <p className="mb-4 text-sm text-fg-muted">
-                  {data.riders.length} riders, and {measuredMass} of them have a weight on Wikidata. For the rest, weight
-                  is estimated from height and the marker is hollow. Riders are grouped by what their body does on the
-                  road, not by size alone. Each one rides a 13.8 km summit finish and 40 km of flat road alone. The right
-                  chart plots both times against the median rider, and k-means splits that chart into three groups.
+                  {data.riders.length} riders, and {measuredMass} of them have a weight on Wikidata.
+                  For the rest, weight is estimated from height and the marker is hollow. Riders are
+                  grouped by what their body does on the road, not by size alone. Each one rides a
+                  13.8 km summit finish and 40 km of flat road alone. The right chart plots both
+                  times against the median rider, and k-means splits that chart into three groups.
                 </p>
                 <TypeLegend />
                 <div className="mt-2 grid gap-4 lg:grid-cols-2">
                   <figure className="flex h-80 flex-col rounded-lg border border-border bg-surface p-2">
-                    <figcaption className="px-2 pt-1 text-xs text-fg-muted">Height and mass</figcaption>
+                    <figcaption className="px-2 pt-1 text-xs text-fg-muted">
+                      Height and mass
+                    </figcaption>
                     <div className="min-h-0 flex-1">
                       <RiderScatter
                         points={bodyPoints}
-                        x={{ label: 'Body mass (kg)', unit: ' kg', domain: [50, 90], ticks: [50, 60, 70, 80, 90] }}
+                        x={{
+                          label: 'Body mass (kg)',
+                          unit: ' kg',
+                          domain: [50, 90],
+                          ticks: [50, 60, 70, 80, 90],
+                        }}
                         y={{ unit: ' cm', domain: [160, 200], ticks: [160, 170, 180, 190, 200] }}
                       />
                     </div>
                   </figure>
                   <figure className="flex h-80 flex-col rounded-lg border border-border bg-surface p-2">
                     <figcaption className="px-2 pt-1 text-xs text-fg-muted">
-                      Time against the median rider. Lower is faster uphill; further left is faster on the flat.
+                      Time against the median rider. Lower is faster uphill; further left is faster
+                      on the flat.
                     </figcaption>
                     <div className="min-h-0 flex-1">
                       <RiderScatter
@@ -706,7 +1076,15 @@ export function TourModePage() {
                   <table className="w-full text-sm tabular-nums">
                     <thead className="bg-surface-alt text-left text-fg-muted">
                       <tr>
-                        {['Type', 'Riders', 'Average height', 'Average mass', 'Mass range', 'Mass estimated'].map((h) => (
+                        {[
+                          'Type',
+                          'Riders',
+                          'Average height',
+                          'Average mass',
+                          'Average BMI',
+                          'Mass range',
+                          'Mass estimated',
+                        ].map((h) => (
                           <th key={h} className="px-3 py-2 font-medium">
                             {h}
                           </th>
@@ -722,6 +1100,7 @@ export function TourModePage() {
                           <td className="px-3 py-2">{t.count}</td>
                           <td className="px-3 py-2">{(t.height * 100).toFixed(0)} cm</td>
                           <td className="px-3 py-2">{t.mass.toFixed(1)} kg</td>
+                          <td className="px-3 py-2">{t.bmi.toFixed(1)}</td>
                           <td className="px-3 py-2">{t.massRange}</td>
                           <td className="px-3 py-2">{t.estimated}</td>
                         </tr>
@@ -734,12 +1113,16 @@ export function TourModePage() {
               <section className="rounded-lg border border-border bg-surface p-4 text-sm leading-relaxed text-fg-muted">
                 <h2 className="mb-2 text-base font-semibold text-fg">What this leaves out</h2>
                 <p>
-                  This is a model of body size, not a race prediction. Every rider gets the same fitness for their size,
-                  which no real start list has. A real flat stage ends in a
-                  sprint this model can&rsquo;t see, and the bunch here is a simple rule: shelter below a gradient,
-                  none above it. It also ignores tactics, fatigue, pacing, wind and cornering.
-                  Descents are capped at 80 km/h. Heights and weights come from Wikidata and can be out of date. What the
-                  model does show is the price each body pays on each road when everything else is held equal.
+                  This is a model of body size, not a race prediction. Every rider gets the same
+                  fitness for their size, which no real start list has. A real flat stage ends in a
+                  sprint this model can&rsquo;t see. The bunch here is a simple rule: below a
+                  gradient, everyone rides at the average rider&rsquo;s pace, and above it nobody
+                  shelters. It has no saving from the draft, which is worth most at high speed. That
+                  is why the Suits a break column scores flat stages highly, even though a break of
+                  a few riders rarely beats a chasing bunch there. It also ignores tactics, fatigue,
+                  pacing, wind and cornering. Descents are capped at 80 km/h. Heights and weights
+                  come from Wikidata and can be out of date. What the model does show is the price
+                  each body pays on each road when everything else is held equal.
                 </p>
               </section>
             </>

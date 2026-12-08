@@ -3,7 +3,7 @@ import { mechanicalPowerOutput } from '../physics/power';
 import { toRiderPhysicalParams } from '../physics/simulate';
 import { solveGroundVelocity } from '../physics/solver';
 import { DEFAULT_ARCHETYPE_SETTINGS, toRiderConfig } from './archetypeModel';
-import { DESCENT_CAP_MS, TOUR_YEARS, airDensityAt, loadTourYear, speedTable, stageRoute, stageTerrain, stageTimeS } from './tour';
+import { DESCENT_CAP_MS, TOUR_YEARS, airDensityAt, climbCategory, findClimbs, loadTourYear, speedTable, stageRoute, stageTerrain, stageTimeS } from './tour';
 
 const rider = {
   name: 'Climber' as const,
@@ -70,5 +70,31 @@ describe('stageTimeS', () => {
     const ms = performance.now() - t0;
     console.log(`184 riders x 21 stages: ${ms.toFixed(0)} ms, ${bands.size} altitude bands`);
     expect(ms).toBeLessThan(20000);
+  });
+});
+
+describe('findClimbs', () => {
+  it('finds the 2025 stage 14 climbs with plausible categories', async () => {
+    const { stages } = await loadTourYear(2025);
+    const climbs = findClimbs(stages[13]!);
+    // Official: Tourmalet HC, Aspin 2, Peyresourde 1, Superbagneres HC (summit finish).
+    expect(climbs.map((c) => c.category)).toEqual(['HC', '2', '2', 'HC']);
+    const tourmalet = climbs[0]!;
+    expect(tourmalet.summitElevationM).toBeGreaterThan(2000);
+    expect(tourmalet.lengthKm).toBeGreaterThan(15);
+    expect(tourmalet.averageGradientPct).toBeGreaterThan(6.5);
+    expect(climbs.at(-1)!.summitKm).toBeGreaterThan(stages[13]!.distanceKm - 1);
+  });
+
+  it('keeps a climb whole across a small dip (2025 stage 18, the Glandon)', async () => {
+    const { stages } = await loadTourYear(2025);
+    const climbs = findClimbs(stages[17]!);
+    // Official: Glandon HC (21.7 km at 5.1%), Madeleine HC, Col de la Loze HC (summit finish).
+    expect(climbs.map((c) => c.category)).toEqual(['HC', 'HC', 'HC']);
+    expect(climbs[0]!.lengthKm).toBeGreaterThan(20);
+  });
+
+  it('uses Strava gain thresholds: 80, 160, 320, 640 and 800 m', () => {
+    expect([79, 81, 161, 321, 641, 801].map(climbCategory)).toEqual([null, '4', '3', '2', '1', 'HC']);
   });
 });

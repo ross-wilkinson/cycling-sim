@@ -53,6 +53,28 @@ describe('TourModePage', () => {
     await expect.poll(() => spread().join() !== inBunch.join(), { timeout: 15000 }).toBe(true);
   }, 30000);
 
+  it('names the type a break suits only while riders ride in the bunch', async () => {
+    renderPage();
+    const table = await stageTable();
+    expect(within(table).getByRole('columnheader', { name: /suits a break/i })).toBeInTheDocument();
+    // 2025 stage 3 is flat: the bunch favors climbers by seconds, alone rouleurs gain minutes.
+    const flatRow = within(table).getAllByRole('row')[3]!;
+    expect(within(flatRow).getByText('Rouleurs')).toBeInTheDocument();
+    // Time trials are always ridden alone, so there is nothing to break away from.
+    const ittRow = within(table).getAllByRole('row')[5]!; // 2025 stage 5
+    expect(within(ittRow).getByLabelText(/no type gains/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/ride in the bunch/i));
+    await expect.poll(() => within(table).queryByRole('columnheader', { name: /suits a break/i }), { timeout: 15000 }).toBeNull();
+  }, 30000);
+
+  it('marks categorized climbs on the stage profile and reports BMI by type', async () => {
+    renderPage();
+    await stageTable();
+    fireEvent.click(screen.getByRole('button', { name: 'Stage 14' }));
+    expect(await screen.findByText(/circles mark climbs/i, {}, { timeout: 15000 })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Average BMI' })).toBeInTheDocument();
+  }, 30000);
+
   it('uses the 2026 start list for 2027', async () => {
     renderPage();
     await stageTable();

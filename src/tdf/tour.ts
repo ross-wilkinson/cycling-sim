@@ -198,3 +198,108 @@ export function stageTimeS(terrain: StageTerrain, table: SpeedTable, bunch?: Bun
   }
   return time;
 }
+
+export type ClimbCategory = 'HC' | '1' | '2' | '3' | '4';
+
+export interface Climb {
+  category: ClimbCategory;
+  startKm: number;
+  summitKm: number;
+  summitElevationM: number;
+  lengthKm: number;
+  gainM: number;
+  averageGradientPct: number;
+}
+
+/**
+ * Strava's published rule (support.strava.com, "How Does Strava Categorize
+ * Climbs?", checked 2026-12-08): length in meters x grade in percent, with
+ * Cat 4 > 8,000, Cat 3 > 16,000, Cat 2 > 32,000, Cat 1 > 64,000 and
+ * HC > 80,000. Length x grade is 100 x the elevation gain, so the thresholds
+ * are gains of 80, 160, 320, 640 and 800 m. The race organizer sets the
+ * official categories by judgment, so these are estimates.
+ */
+export function climbCategory(gainM: number): ClimbCategory | null {
+  const score = gainM * 100;
+  if (score > 80000) return 'HC';
+  if (score > 64000) return '1';
+  if (score > 32000) return '2';
+  if (score > 16000) return '3';
+  if (score > 8000) return '4';
+  return null;
+}
+
+/** A dip smaller than this does not end a climb. */
+const CLIMB_HYSTERESIS_M = 25;
+/** Modeling choice, not part of Strava's rule: a long gentle drag is not a climb. */
+const CLIMB_MIN_AVERAGE_PCT = 3;
+/** A dip inside a climb smaller than this share of the climb's gain doesn't split it. */
+const CLIMB_MERGE_DIP_FRACTION = 0.1;
+
+/** Finds categorized climbs in a stage profile (estimated categories; see climbCategory). */
+export function findClimbs(stage: TourStage): Climb[] {
+  const e = smoothElevation(stage.elevationM, SMOOTHING_WINDOW);
+  const step = stage.stepM;
+  // Valley-to-peak runs, with hysteresis so small bumps don't split a climb.
+  const runs: [number, number][] = [];
+  let valley = 0;
+  let peak = 0;
+  let rising = false;
+  for (let i = 1; i < e.length; i++) {
+    if (rising) {
+      if (e[i]! > e[peak]!) peak = i;
+      else if (e[peak]! - e[i]! > CLIMB_HYSTERESIS_M) {
+        runs.push([valley, peak]);
+        rising = false;
+        valley = i;
+      }
+    } else {
+      if (e[i]! < e[valley]!) valley = i;
+      else if (e[i]! - e[valley]! > CLIMB_HYSTERESIS_M) {
+        rising = true;
+        peak = i;
+      }
+    }
+  }
+  if (rising) runs.push([valley, peak]);
+  // A pass often dips on the way up. When the next summit is higher and the dip
+  // is small next to the whole climb, it is still one climb.
+  for (let k = 0; k + 1 < runs.length; ) {
+    const [v0, p0] = runs[k]!;
+    const [v1, p1] = runs[k + 1]!;
+    if (e[p1]! > e[p0]! && e[p0]! - e[v1]! < CLIMB_MERGE_DIP_FRACTION * (e[p1]! - e[v0]!)) {
+      runs.splice(k, 2, [v0, p1]);
+    } else k++;
+  }
+
+  const climbs: Climb[] = [];
+  for (const [valleyIndex, b] of runs) {
+    // Start the climb where gain^2 / length peaks: that drops a gentle run-in
+    // and keeps the steep core, the stretch a rider would call "the climb".
+    let a = valleyIndex;
+    let best = -Infinity;
+    for (let i = valleyIndex; i < b; i++) {
+      const gain = e[b]! - e[i]!;
+      const score = (gain * gain) / ((b - i) * step);
+      if (score > best) {
+        best = score;
+        a = i;
+      }
+    }
+    const gainM = e[b]! - e[a]!;
+    const lengthM = (b - a) * step;
+    const avg = lengthM > 0 ? (gainM / lengthM) * 100 : 0;
+    const category = climbCategory(gainM);
+    if (!category || avg < CLIMB_MIN_AVERAGE_PCT) continue;
+    climbs.push({
+      category,
+      startKm: (a * step) / 1000,
+      summitKm: (b * step) / 1000,
+      summitElevationM: stage.elevationM[b]!,
+      lengthKm: lengthM / 1000,
+      gainM,
+      averageGradientPct: avg,
+    });
+  }
+  return climbs;
+}
