@@ -7,7 +7,7 @@ import {
   type ArchetypeSettings,
 } from './archetypeModel';
 import { clusterPeloton } from './kmeans';
-import { PROVISIONAL_PELOTON, TOUR_START_LIST_SIZE, samplePeloton, type PelotonRider } from './peloton';
+import { TOUR_2025_PELOTON, TOUR_START_LIST_SIZE, samplePeloton, type PelotonRider } from './peloton';
 import { STYLIZED_STAGES, buildSegmentRoute } from './stages';
 
 function stats(riders: PelotonRider[]) {
@@ -39,9 +39,9 @@ describe('samplePeloton', () => {
 
   it('recovers the distribution it samples from', () => {
     const big = stats(samplePeloton(1, 20000));
-    expect(big.mh).toBeCloseTo(PROVISIONAL_PELOTON.heightMeanM, 2);
-    expect(Math.abs(big.mm - PROVISIONAL_PELOTON.massMeanKg)).toBeLessThan(0.2);
-    expect(Math.abs(big.r - PROVISIONAL_PELOTON.correlation)).toBeLessThan(0.02);
+    expect(big.mh).toBeCloseTo(TOUR_2025_PELOTON.heightMeanM, 2);
+    expect(Math.abs(big.mm - TOUR_2025_PELOTON.massMeanKg)).toBeLessThan(0.2);
+    expect(Math.abs(big.r - TOUR_2025_PELOTON.correlation)).toBeLessThan(0.02);
   });
 });
 

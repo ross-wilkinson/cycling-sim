@@ -40,10 +40,12 @@ const GROSS_EFFICIENCY = 0.23;
 const DRIVETRAIN_EFFICIENCY_PCT = 97.6;
 
 /**
- * Projected frontal area from height (m) and mass (kg), after Heil (2001),
- * Eur J Appl Physiol 85:358-366. PROVISIONAL: check the coefficients against
- * the paper before any number from this goes live. Only the ratio between
- * archetypes is used here, so the absolute scale comes from referenceCda.
+ * Projected frontal area from height (m) and mass (kg): Heil's prediction
+ * equation for the time-trial position (Heil 2001, Eur J Appl Physiol
+ * 85:358-366), with the coefficients as given by Faria et al. (2005) and
+ * Camara et al. (2012). The original paper is paywalled and not yet read.
+ * Only the ratio between archetypes is used, so the absolute scale comes from
+ * referenceCda.
  */
 export function frontalAreaM2(heightM: number, massKg: number): number {
   return 0.0293 * heightM ** 0.725 * massKg ** 0.425 + 0.0604;

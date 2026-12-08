@@ -9,7 +9,7 @@ import {
   type ArchetypeSettings,
 } from '../tdf/archetypeModel';
 import { ARCHETYPE_ORDER, clusterPeloton, type ArchetypeName } from '../tdf/kmeans';
-import { samplePeloton } from '../tdf/peloton';
+import { TOUR_START_LIST_SIZE, samplePeloton } from '../tdf/peloton';
 import { STYLIZED_STAGES, type StageProfile } from '../tdf/stages';
 
 /** Validated (dataviz validate_palette, dark, all pairs) against the app surface #12161f. */
@@ -144,7 +144,7 @@ export function TourModePage() {
       <header className="max-w-3xl">
         <h1 className="mb-2 text-3xl font-bold tracking-tight text-fg">Which riders suit which stage?</h1>
         <p className="text-base leading-relaxed text-fg-muted">
-          I sample a peloton of 176 riders and group them into three body types. Then I send each type over three
+          I sample a peloton of {TOUR_START_LIST_SIZE} riders and group them into three body types. Then I send each type over three
           kinds of terrain at steady power. Lock any variable to hold it equal for all three. Whatever gap is left comes from the
           variables you didn&rsquo;t lock.
         </p>
@@ -297,7 +297,8 @@ export function TourModePage() {
               The sampled peloton
             </h2>
             <p className="mb-4 text-sm text-fg-muted">
-              176 simulated riders. The distribution is a placeholder until it is fitted to real start-list data.
+              {TOUR_START_LIST_SIZE} simulated riders. Heights and masses follow the 2025 Tour start list, using the riders
+              whose height and weight are on Wikidata.
             </p>
             <div className="h-80 rounded-lg border border-border bg-surface p-2">
               <ResponsiveContainer width="100%" height="100%">
