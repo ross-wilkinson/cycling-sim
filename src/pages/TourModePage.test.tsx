@@ -21,7 +21,7 @@ async function stageTable() {
 }
 
 describe('TourModePage', () => {
-  it('scores every stage of the 2025 Tour with one fastest type each', async () => {
+  it('scores every stage of the 2025 Tour with a fastest type', async () => {
     renderPage();
     expect(
       screen.getByRole('heading', { name: /which riders suit which stage/i }),
@@ -31,7 +31,9 @@ describe('TourModePage', () => {
     expect(rows).toHaveLength(21);
     for (const row of rows) {
       const typeCells = within(row).getAllByRole('cell').slice(1, 4);
-      expect(typeCells.filter((c) => c.textContent === 'Fastest')).toHaveLength(1);
+      // Types within half a second of each other both read "Fastest".
+      const fastest = typeCells.filter((c) => c.textContent === 'Fastest').length;
+      expect(fastest).toBeGreaterThanOrEqual(1);
     }
     expect(screen.getByRole('heading', { name: /^stage 1: lille/i })).toBeInTheDocument();
   }, 30000);
