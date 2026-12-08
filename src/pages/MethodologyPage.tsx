@@ -69,7 +69,7 @@ export function MethodologyPage() {
     rider1.loadPreset(idea.rider1);
     rider2.loadPreset(idea.rider2);
     course.loadCoursePreset(idea.course);
-    navigate('/');
+    navigate('/simulator');
   }
 
   return (

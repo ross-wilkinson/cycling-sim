@@ -22,8 +22,9 @@ export function App() {
             <div className="min-h-screen bg-bg text-fg">
               <NavBar />
               <Routes>
-                <Route path="/" element={<SimulatorPage />} />
+                <Route path="/" element={<TourModePage />} />
                 <Route path="/tour" element={<TourModePage />} />
+                <Route path="/simulator" element={<SimulatorPage />} />
                 <Route path="/methodology" element={<MethodologyPage />} />
                 <Route path="/about" element={<AboutPage />} />
               </Routes>

@@ -72,7 +72,7 @@ export function airDensityAt(elevationM: number): number {
 const GRADIENT_CLAMP_PCT = 25;
 const SMOOTHING_WINDOW = 5;
 /** Altitude bands for air density. 100 m changes density by about 1%. */
-const BAND_M = 100;
+export const BAND_M = 100;
 /** Speeds are solved on this gradient grid and interpolated between. */
 const GRID_STEP_PCT = 0.25;
 /**
@@ -166,7 +166,7 @@ export function speedTable(config: RiderConfig, bands: Iterable<number>): SpeedT
   return table;
 }
 
-function speedAt(row: Float64Array, gradientPct: number): number {
+export function speedAt(row: Float64Array, gradientPct: number): number {
   const x = (gradientPct + GRADIENT_CLAMP_PCT) / GRID_STEP_PCT;
   const i = Math.min(row.length - 2, Math.max(0, Math.floor(x)));
   const f = x - i;

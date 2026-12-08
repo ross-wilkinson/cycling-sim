@@ -3,9 +3,20 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
 
+function renderAt(hash: string) {
+  window.location.hash = hash;
+  return render(<App />);
+}
+
 describe('App', () => {
-  it('renders the Simulator page by default, with both rider panels and results visible immediately', () => {
-    render(<App />);
+  it('opens on Tour Mode', () => {
+    renderAt('#/');
+    expect(screen.getByRole('heading', { name: /which riders suit which stage/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /tour mode/i })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('renders the Simulator page, with both rider panels and results visible immediately', () => {
+    renderAt('#/simulator');
 
     expect(screen.getAllByText('Rider 1')[0]).toBeInTheDocument();
     expect(screen.getAllByText('Rider 2')[0]).toBeInTheDocument();
@@ -16,7 +27,7 @@ describe('App', () => {
 
   it('navigates to the Methodology page via the nav bar', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderAt('#/');
 
     await user.click(screen.getByRole('link', { name: /under the hood/i }));
 
@@ -25,7 +36,7 @@ describe('App', () => {
 
   it('navigates to the About page via the nav bar', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderAt('#/');
 
     await user.click(screen.getByRole('link', { name: /^about$/i }));
 
@@ -34,7 +45,7 @@ describe('App', () => {
 
   it('editing the shared course updates it live, with no tab to switch to first', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    renderAt('#/simulator');
 
     const distanceField = screen.getByLabelText(/distance/i) as HTMLInputElement;
     await user.clear(distanceField);

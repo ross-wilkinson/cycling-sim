@@ -13,12 +13,12 @@ export function NavBar() {
         <span className="text-base font-bold tracking-tight text-fg">Metabolic Cycling Performance</span>
         <div className="flex gap-5">
           <NavLink to="/" end className={linkClassName}>
-            <Activity size={16} aria-hidden="true" />
-            Simulator
-          </NavLink>
-          <NavLink to="/tour" className={linkClassName}>
             <Mountain size={16} aria-hidden="true" />
             Tour Mode
+          </NavLink>
+          <NavLink to="/simulator" className={linkClassName}>
+            <Activity size={16} aria-hidden="true" />
+            Simulator
           </NavLink>
           <NavLink to="/methodology" className={linkClassName}>
             <BookOpen size={16} aria-hidden="true" />

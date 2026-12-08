@@ -1,8 +1,23 @@
 import type { Route } from '../parsers/types';
-import { buildRider, toRiderConfig, type ArchetypeSettings, type PelotonReference } from './archetypeModel';
+import { cumulativeTimes, routeTrack, type BreakawayInputs } from './breakaway';
+import {
+  buildRider,
+  toRiderConfig,
+  type ArchetypeSettings,
+  type PelotonReference,
+} from './archetypeModel';
 import { classifyBySuitability, type Classification } from './classify';
 import { ARCHETYPE_ORDER, type ArchetypeName } from './kmeans';
-import { isTimeTrial, speedTable, stageTerrain, stageTimeS, terrainFromRoute, type StageTerrain, type TourStage } from './tour';
+import {
+  isTimeTrial,
+  speedTable,
+  stageRoute,
+  stageTerrain,
+  stageTimeS,
+  terrainFromRoute,
+  type StageTerrain,
+  type TourStage,
+} from './tour';
 
 export interface TourRider {
   bib: number;
@@ -37,23 +52,6 @@ export interface StageOutcome {
   bunchFinish: boolean;
 }
 
-/**
- * A stage where the bunch decides which type comes out ahead. If the type that
- * wins when everyone rides alone differs from the type that wins in the bunch,
- * an early break of the solo winner's type has something to gain: riding away
- * turns the flat roads, where the bunch would hide its advantage, back into time.
- */
-export interface BreakawaySignal {
-  /** The type that comes out ahead when every rider rides alone. */
-  type: ArchetypeName;
-  /** The type that comes out ahead in the bunch. */
-  bunchType: ArchetypeName;
-  /** Alone, how far `type` finishes ahead of `bunchType` (s). */
-  gainAloneS: number;
-  /** In the bunch, how far `type` finishes behind `bunchType` (s). */
-  lossInBunchS: number;
-}
-
 export interface TourOutcome {
   reference: PelotonReference;
   classification: Classification;
@@ -61,8 +59,8 @@ export interface TourOutcome {
   bunch: StageOutcome[];
   /** Every stage ridden alone. */
   solo: StageOutcome[];
-  /** Per stage: set when the bunch flips which type comes out ahead (never for time trials). */
-  breakaway: (BreakawaySignal | null)[];
+  /** Per stage: the inputs for findBreakaways, or null for time trials. */
+  breakawayInputs: (BreakawayInputs | null)[];
 }
 
 function median(values: number[]): number {
@@ -95,7 +93,9 @@ function summarize(timesS: Float64Array, typeOf: ArchetypeName[]): StageOutcome 
   ) as Record<ArchetypeName, number>;
   const fastest = Math.min(...Object.values(medians));
   const bestType = ARCHETYPE_ORDER.find((n) => medians[n] === fastest)!;
-  const typeGapS = Object.fromEntries(ARCHETYPE_ORDER.map((n) => [n, medians[n] - fastest])) as Record<ArchetypeName, number>;
+  const typeGapS = Object.fromEntries(
+    ARCHETYPE_ORDER.map((n) => [n, medians[n] - fastest]),
+  ) as Record<ArchetypeName, number>;
   const bunchFinish = Math.max(...timesS) - timesS[bestRider]! < 1;
   return { timesS, bestRider, typeGapS, bestType, bunchFinish };
 }
@@ -121,20 +121,31 @@ export function computeTour(
     reference,
     settings,
   );
-  const terrains: StageTerrain[] = [...stages.map(stageTerrain), ...extraRoutes.map(terrainFromRoute)];
+  const terrains: StageTerrain[] = [
+    ...stages.map(stageTerrain),
+    ...extraRoutes.map(terrainFromRoute),
+  ];
   const bands = new Set(terrains.flatMap((t) => t.bands));
   const bunchTimes = terrains.map(() => new Float64Array(riders.length));
   const soloTimes = terrains.map(() => new Float64Array(riders.length));
   const bunch = {
     table: speedTable(
-      toRiderConfig(buildRider('All-Rounder', reference.heightM, reference.massKg, reference, settings), settings, 1.2),
+      toRiderConfig(
+        buildRider('All-Rounder', reference.heightM, reference.massKg, reference, settings),
+        settings,
+        1.2,
+      ),
       bands,
     ),
     belowGradientPct: bunchBelowGradientPct,
   };
   const timeTrial = terrains.map((_, s) => s < stages.length && isTimeTrial(stages[s]!));
   riders.forEach((r, i) => {
-    const config = toRiderConfig(buildRider('Climber', r.heightM, r.massKg, reference, settings), settings, 1.2);
+    const config = toRiderConfig(
+      buildRider('Climber', r.heightM, r.massKg, reference, settings),
+      settings,
+      1.2,
+    );
     const table = speedTable(config, bands);
     terrains.forEach((t, s) => {
       const alone = stageTimeS(t, table);
@@ -146,15 +157,36 @@ export function computeTour(
   const typeOf = riders.map((r) => classification.type.get(riderId(r))!);
   const bunchOut = bunchTimes.map((t) => summarize(t, typeOf));
   const soloOut = soloTimes.map((t) => summarize(t, typeOf));
-  const breakaway = bunchOut.map((b, s) => {
-    const a = soloOut[s]!;
-    if (timeTrial[s] || a.bestType === b.bestType) return null;
-    return {
-      type: a.bestType,
-      bunchType: b.bestType,
-      gainAloneS: a.typeGapS[b.bestType],
-      lossInBunchS: b.typeGapS[a.bestType],
-    };
+  // Breakaways: each type's representative rider (its mean height and mass),
+  // alone and in the bunch, along every road stage.
+  const reps = Object.fromEntries(
+    ARCHETYPE_ORDER.map((name) => {
+      const own = riders.filter((_, i) => typeOf[i] === name);
+      const h = own.length
+        ? own.reduce((t, r) => t + r.heightM, 0) / own.length
+        : reference.heightM;
+      const m = own.length ? own.reduce((t, r) => t + r.massKg, 0) / own.length : reference.massKg;
+      return [
+        name,
+        speedTable(
+          toRiderConfig(buildRider('Climber', h, m, reference, settings), settings, 1.2),
+          bands,
+        ),
+      ];
+    }),
+  ) as Record<ArchetypeName, ReturnType<typeof speedTable>>;
+  const routes: Route[] = [...stages.map(stageRoute), ...extraRoutes];
+  const breakawayInputs = routes.map((route, s): BreakawayInputs | null => {
+    if (timeTrial[s]) return null;
+    const track = routeTrack(route);
+    const per = (withBunch: boolean) =>
+      Object.fromEntries(
+        ARCHETYPE_ORDER.map((n) => [
+          n,
+          cumulativeTimes(track, reps[n], withBunch ? bunch : undefined),
+        ]),
+      ) as Record<ArchetypeName, Float64Array>;
+    return { track, alone: per(false), chase: per(true) };
   });
-  return { reference, classification, bunch: bunchOut, solo: soloOut, breakaway };
+  return { reference, classification, bunch: bunchOut, solo: soloOut, breakawayInputs };
 }

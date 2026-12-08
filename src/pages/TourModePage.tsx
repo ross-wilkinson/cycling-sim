@@ -3,7 +3,11 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceArea,
   ReferenceDot,
+  ReferenceLine,
   ResponsiveContainer,
   Scatter,
   ScatterChart,
@@ -25,7 +29,14 @@ import {
   type TourStage,
   type TourYearId,
 } from '../tdf/tour';
-import { computeTour, riderId, type BreakawaySignal, type TourRider } from '../tdf/tourResults';
+import {
+  DEFAULT_BREAKAWAY_RULES,
+  findBreakaways,
+  MIN_BREAK_MARGIN_S,
+  type Breakaway,
+  type BreakawayRules,
+} from '../tdf/breakaway';
+import { computeTour, riderId, type TourRider } from '../tdf/tourResults';
 
 /** Validated (dataviz validate_palette, dark, all pairs) against the app surface #12161f. */
 const ARCHETYPE_STYLE: Record<
@@ -265,7 +276,13 @@ function ClimbMarker(props: { cx?: number; cy?: number; climb: Climb }) {
   );
 }
 
-function StageProfileChart({ stage }: { stage: TourStage }) {
+function StageProfileChart({
+  stage,
+  breakaway,
+}: {
+  stage: TourStage;
+  breakaway: Breakaway | null;
+}) {
   const climbs = useMemo(
     () => findClimbs(stage).filter((c) => MARKED_CATEGORIES.has(c.category)),
     [stage],
@@ -308,6 +325,24 @@ function StageProfileChart({ stage }: { stage: TourStage }) {
               fill={CHART_COLORS.elevationFill}
               isAnimationActive={false}
             />
+            {breakaway?.windows.map(([a, b]) => (
+              <ReferenceArea
+                key={a}
+                x1={a}
+                x2={Math.max(b, a + 0.5)}
+                fill={ARCHETYPE_STYLE[breakaway.type].color}
+                fillOpacity={0.14}
+                ifOverflow="visible"
+              />
+            ))}
+            {breakaway && (
+              <ReferenceLine
+                x={breakaway.attackKm}
+                stroke={ARCHETYPE_STYLE[breakaway.type].color}
+                strokeWidth={2}
+                strokeDasharray="4 3"
+              />
+            )}
             {climbs.map((c) => (
               <ReferenceDot
                 key={c.summitKm}
@@ -419,26 +454,32 @@ function RiderScatter({ points, x, y }: RiderScatterProps) {
   );
 }
 
-/** Which type a break would suit on a stage, with a bar scaled to the Tour's biggest gain. */
-function BreakawayCell({ signal, maxEdgeS }: { signal: BreakawaySignal | null; maxEdgeS: number }) {
-  if (!signal)
+/** Where a break pays on a stage, with a bar scaled to the Tour's biggest margin. */
+function BreakawayCell({
+  breakaway,
+  maxMarginS,
+}: {
+  breakaway: Breakaway | null;
+  maxMarginS: number;
+}) {
+  if (!breakaway)
     return (
-      <span className="text-fg-subtle" aria-label="No type gains by riding alone">
+      <span className="text-fg-subtle" aria-label="No break pays">
         &ndash;
       </span>
     );
-  const style = ARCHETYPE_STYLE[signal.type];
+  const style = ARCHETYPE_STYLE[breakaway.type];
   return (
-    <div className="min-w-24">
+    <div className="min-w-28">
       <div className="whitespace-nowrap text-fg">{style.plural}</div>
       <div className="whitespace-nowrap text-xs text-fg-subtle">
-        {formatGap(signal.gainAloneS)} alone
+        from km {breakaway.attackKm.toFixed(0)} &middot; {formatGap(breakaway.marginS)}
       </div>
       <div
         aria-hidden="true"
         className="mt-1 h-1 rounded-full"
         style={{
-          width: `${Math.max(6, (100 * signal.gainAloneS) / maxEdgeS)}%`,
+          width: `${Math.max(6, (100 * breakaway.marginS) / maxMarginS)}%`,
           background: style.color,
         }}
       />
@@ -446,15 +487,60 @@ function BreakawayCell({ signal, maxEdgeS }: { signal: BreakawaySignal | null; m
   );
 }
 
+/** The best break's lead over the closest chasing group, from the attack to the finish. */
+function BreakLeadChart({ breakaway, distanceKm }: { breakaway: Breakaway; distanceKm: number }) {
+  const data = breakaway.lead.map((p) => ({ km: Number(p.km.toFixed(1)), s: Math.round(p.s) }));
+  const color = ARCHETYPE_STYLE[breakaway.type].color;
+  return (
+    <figure className="mt-3">
+      <figcaption className="mb-1 text-xs text-fg-muted">
+        Lead of the {ARCHETYPE_STYLE[breakaway.type].plural.toLowerCase()} break over the closest
+        chasing group
+      </figcaption>
+      <div className="h-32 rounded-lg border border-border bg-surface p-2">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={data} margin={{ top: 8, right: 16, bottom: 4, left: 0 }}>
+            <CartesianGrid stroke={CHART_COLORS.grid} vertical={false} />
+            <XAxis
+              dataKey="km"
+              type="number"
+              domain={[0, distanceKm]}
+              stroke={CHART_COLORS.axis}
+              tick={{ fontSize: 12 }}
+              unit=" km"
+            />
+            <YAxis stroke={CHART_COLORS.axis} tick={{ fontSize: 12 }} unit=" s" width={64} />
+            <Tooltip
+              contentStyle={tooltipStyle}
+              itemStyle={{ color: '#e8ebf1' }}
+              labelFormatter={(km) => `${km} km`}
+              formatter={(v) => [formatGap(Number(v)), 'Lead']}
+            />
+            <Line
+              type="monotone"
+              dataKey="s"
+              stroke={color}
+              strokeWidth={2}
+              dot={false}
+              isAnimationActive={false}
+            />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </figure>
+  );
+}
+
 interface AloneOrBunchProps {
   bunch: Record<ArchetypeName, number>;
   solo: Record<ArchetypeName, number>;
-  signal: BreakawaySignal | null;
+  breakaway: Breakaway | null;
+  inBunch: boolean;
 }
 
-/** One stage ridden both ways: the type gaps in the bunch next to the type gaps alone. */
-function AloneOrBunch({ bunch, solo, signal }: AloneOrBunchProps) {
-  const bunchBest = ARCHETYPE_ORDER.find((n) => bunch[n] < 0.5)!;
+/** One stage ridden both ways, and what that means for a break. */
+function AloneOrBunch({ bunch, solo, breakaway, inBunch }: AloneOrBunchProps) {
+  const name = breakaway ? ARCHETYPE_STYLE[breakaway.type].plural.toLowerCase() : '';
   return (
     <div className="mt-4 grid gap-4 sm:grid-cols-[auto_1fr] sm:items-start">
       <table className="text-sm tabular-nums">
@@ -487,23 +573,22 @@ function AloneOrBunch({ bunch, solo, signal }: AloneOrBunchProps) {
         </tbody>
       </table>
       <p className="text-sm leading-relaxed text-fg-muted">
-        {signal ? (
+        {!inBunch ? (
+          'Turn on the bunch to see where a break pays.'
+        ) : breakaway ? (
           <>
-            Riding away from the bunch is worth most to{' '}
-            {ARCHETYPE_STYLE[signal.type].plural.toLowerCase()} here. Alone, they would finish{' '}
-            {formatGap(signal.gainAloneS).slice(1)} ahead of{' '}
-            {ARCHETYPE_STYLE[signal.bunchType].plural.toLowerCase()}.{' '}
-            {signal.lossInBunchS < 0.5
-              ? 'In the bunch, everyone finishes together.'
-              : `In the bunch, they finish ${formatGap(signal.lossInBunchS).slice(1)} behind.`}{' '}
-            So a break of {ARCHETYPE_STYLE[signal.type].plural.toLowerCase()} has the most to gain
-            on this stage. The model has no drafting, so it can&rsquo;t say whether the break stays
-            away.
+            A break of {name} pays best from km {breakaway.attackKm.toFixed(0)}, the dashed line.
+            Riding alone from there, they finish {formatGap(breakaway.marginS).slice(1)} ahead of
+            the closest chasing group. That is {breakaway.secondsPerKm.toFixed(2)} s for every km
+            alone, and {Math.round((100 * breakaway.marginS) / breakaway.peakS)}% of the biggest
+            lead they hold on the way. The shading shows every attack point that also passes the
+            rules.
           </>
         ) : (
           <>
-            {ARCHETYPE_STYLE[bunchBest].plural} come out ahead whether the riders ride alone or in
-            the bunch, so no type gains time by riding away.
+            No break pays on this stage. Either no type rides faster alone than the bunch, or the
+            lead it builds shrinks too much on the climbs before the finish, or it is worth too
+            little per km.
           </>
         )}
       </p>
@@ -527,6 +612,8 @@ export function TourModePage() {
   const [settings, setSettings] = useState<ArchetypeSettings>(DEFAULT_ARCHETYPE_SETTINGS);
   const [inBunch, setInBunch] = useState(true);
   const [bunchPct, setBunchPct] = useState(4);
+  const [rules, setRules] = useState<BreakawayRules>(DEFAULT_BREAKAWAY_RULES);
+  const deferredRules = useDeferredValue(rules);
   const model = useMemo(() => ({ settings, bunchPct }), [settings, bunchPct]);
   const deferredModel = useDeferredValue(model);
   const { file } = useCourseContext();
@@ -560,17 +647,22 @@ export function TourModePage() {
         : null,
     [data, deferredModel, extraRoutes],
   );
-  const updating = model !== deferredModel;
+  const updating = model !== deferredModel || rules !== deferredRules;
 
   const stageCount = data?.stages.length ?? 0;
   const safeStage = Math.min(stageIndex, Math.max(0, stageCount - 1));
   const selectedStage = data?.stages[safeStage] ?? null;
   const shown = outcome ? (inBunch ? outcome.bunch : outcome.solo) : null;
   const stageOutcome = shown && selectedStage ? shown[safeStage]! : null;
-  const breakaway = outcome && inBunch ? outcome.breakaway : null;
-  const maxEdgeS = breakaway
-    ? Math.max(1, ...breakaway.slice(0, stageCount).map((k) => k?.gainAloneS ?? 0))
+  const allBreakaways = useMemo(
+    () => (outcome ? findBreakaways(outcome.breakawayInputs, deferredRules) : null),
+    [outcome, deferredRules],
+  );
+  const breakaway = inBunch ? allBreakaways : null;
+  const maxMarginS = breakaway
+    ? Math.max(1, ...breakaway.slice(0, stageCount).map((k) => k?.marginS ?? 0))
     : 1;
+  const stageBreakaway = breakaway && selectedStage ? (breakaway[safeStage] ?? null) : null;
   const typeOf = (r: TourRider): ArchetypeName =>
     outcome?.classification.type.get(riderId(r)) ?? 'All-Rounder';
   const selectedRider = data?.riders.find((r) => r.name === selectedName) ?? null;
@@ -739,6 +831,32 @@ export function TourModePage() {
           </VariableCard>
 
           <VariableCard
+            title="Breakaways"
+            why="A break of one type rides alone from an attack point to the finish while everyone else chases in the bunch. An attack point counts only if the break keeps enough of its biggest lead, so a gap won on the flat and lost on a climb doesn't count, and gains enough for every km it rides alone."
+          >
+            <Slider
+              label="Keeps at least this much of its biggest lead"
+              value={rules.keepFraction}
+              min={0}
+              max={1}
+              step={0.05}
+              format={(v) => `${Math.round(v * 100)}%`}
+              onChange={(v) => setRules((r) => ({ ...r, keepFraction: v }))}
+              disabled={!inBunch}
+            />
+            <Slider
+              label="Gains at least this much per km alone"
+              value={rules.minSecondsPerKm}
+              min={0}
+              max={1}
+              step={0.05}
+              format={(v) => `${v.toFixed(2)} s/km`}
+              onChange={(v) => setRules((r) => ({ ...r, minSecondsPerKm: v }))}
+              disabled={!inBunch}
+            />
+          </VariableCard>
+
+          <VariableCard
             title="Power"
             why="Bigger riders make more power, but not in proportion to their mass. The exponent sets how fast power grows with mass. At 1, every rider has the same W/kg. At 0, every rider has the same watts."
             lockLabel="Same watts for all"
@@ -836,7 +954,7 @@ export function TourModePage() {
                   A type&rsquo;s gap is its middle rider&rsquo;s time behind the fastest
                   type&rsquo;s middle rider. Pick a stage to see every rider on it.
                   {breakaway &&
-                    ' Suits a break names the type that would come out ahead if every rider rode alone, when the bunch favors a different type. The time is how far that type would finish ahead alone. The bar compares stages within this Tour.'}
+                    ' Breakaway names the type of rider a break suits, where it should go, and its lead at the finish. The bar compares stages within this Tour.'}
                   {updating && <span className="ml-2 text-fg-subtle">Updating&hellip;</span>}
                 </p>
                 <div className="overflow-x-auto rounded-lg border border-border">
@@ -850,8 +968,7 @@ export function TourModePage() {
                             {ARCHETYPE_STYLE[n].plural}
                           </th>
                         ))}
-                        <th className="px-3 py-2 font-medium">Suits best</th>
-                        {breakaway && <th className="px-3 py-2 font-medium">Suits a break</th>}
+                        {breakaway && <th className="px-3 py-2 font-medium">Breakaway</th>}
                         {selectedRider && (
                           <th className="whitespace-nowrap px-3 py-2 font-medium">
                             {selectedRider.name}
@@ -862,7 +979,6 @@ export function TourModePage() {
                     <tbody>
                       {[...data.stages, ...extraRoutes].map((item, i) => {
                         const o = shown![i]!;
-                        const best = data.riders[o.bestRider]!;
                         const stage = i < data.stages.length ? (item as TourStage) : null;
                         const active = stage !== null && i === safeStage;
                         const km = stage
@@ -903,7 +1019,7 @@ export function TourModePage() {
                               </div>
                             </td>
                             {o.bunchFinish ? (
-                              <td colSpan={4} className="px-3 py-2 text-fg-muted">
+                              <td colSpan={3} className="px-3 py-2 text-fg-muted">
                                 Bunch finish: no climb is steep enough to split the riders
                               </td>
                             ) : (
@@ -916,15 +1032,14 @@ export function TourModePage() {
                                     {formatGap(o.typeGapS[n])}
                                   </td>
                                 ))}
-                                <td className="px-3 py-2 text-fg">
-                                  <div className="whitespace-nowrap">{best.name}</div>
-                                  <div className="text-xs text-fg-subtle">{typeOf(best)}</div>
-                                </td>
                               </>
                             )}
                             {breakaway && (
                               <td className="px-3 py-2">
-                                <BreakawayCell signal={breakaway[i] ?? null} maxEdgeS={maxEdgeS} />
+                                <BreakawayCell
+                                  breakaway={breakaway[i] ?? null}
+                                  maxMarginS={maxMarginS}
+                                />
                               </td>
                             )}
                             {selectedRider && (
@@ -966,12 +1081,19 @@ export function TourModePage() {
                       <span className="mt-1 block text-fg-subtle">Note: {selectedStage.note}</span>
                     )}
                   </p>
-                  <StageProfileChart stage={selectedStage} />
+                  <StageProfileChart stage={selectedStage} breakaway={stageBreakaway} />
+                  {stageBreakaway && (
+                    <BreakLeadChart
+                      breakaway={stageBreakaway}
+                      distanceKm={selectedStage.distanceKm}
+                    />
+                  )}
                   {!isTimeTrial(selectedStage) && (
                     <AloneOrBunch
                       bunch={outcome.bunch[safeStage]!.typeGapS}
                       solo={outcome.solo[safeStage]!.typeGapS}
-                      signal={outcome.breakaway[safeStage] ?? null}
+                      breakaway={stageBreakaway}
+                      inBunch={inBunch}
                     />
                   )}
 
@@ -1118,11 +1240,13 @@ export function TourModePage() {
                   sprint this model can&rsquo;t see. The bunch here is a simple rule: below a
                   gradient, everyone rides at the average rider&rsquo;s pace, and above it nobody
                   shelters. It has no saving from the draft, which is worth most at high speed. That
-                  is why the Suits a break column scores flat stages highly, even though a break of
-                  a few riders rarely beats a chasing bunch there. It also ignores tactics, fatigue,
-                  pacing, wind and cornering. Descents are capped at 80 km/h. Heights and weights
-                  come from Wikidata and can be out of date. What the model does show is the price
-                  each body pays on each road when everything else is held equal.
+                  is why breaks score well on flat stages here, even though a break of a few riders
+                  rarely beats a chasing bunch there. A break is one type&rsquo;s average rider, and
+                  a lead under {MIN_BREAK_MARGIN_S} s at the finish doesn&rsquo;t count as a break.
+                  It also ignores tactics, fatigue, pacing, wind and cornering. Descents are capped
+                  at 80 km/h. Heights and weights come from Wikidata and can be out of date. What
+                  the model does show is the price each body pays on each road when everything else
+                  is held equal.
                 </p>
               </section>
             </>
