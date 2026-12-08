@@ -1,0 +1,200 @@
+import { smoothElevation } from '../parsers/routeProcessing';
+import type { Route, RoutePoint } from '../parsers/types';
+import { mechanicalPowerOutput } from '../physics/power';
+import { toRiderPhysicalParams } from '../physics/simulate';
+import { solveGroundVelocity } from '../physics/solver';
+import type { RiderConfig } from '../physics/types';
+import type { TourRiders } from './tourResults';
+
+/**
+ * Real Tour de France stages, 2022-2027. Each profile is the stage's GPX file
+ * (cyclingstage.com) resampled to one elevation every 100 m, with the
+ * coordinates dropped. The build script lives outside this repo, with the raw
+ * files: cycling-sim-data/scripts/build_stages.py.
+ */
+export interface TourStage {
+  stage: number;
+  /** Start and finish towns. */
+  route: string;
+  /** The index page's label: flat, hills, mountains, ITT, cobbles, gravel. */
+  type: string;
+  listedKm: string;
+  distanceKm: number;
+  climbM: number;
+  stepM: number;
+  elevationM: number[];
+  /** Set when the file and the index page disagree. */
+  note?: string;
+}
+
+export interface TourYear {
+  year: number;
+  source: string;
+  stages: TourStage[];
+}
+
+export const TOUR_YEARS = [2022, 2023, 2024, 2025, 2026, 2027] as const;
+export type TourYearId = (typeof TOUR_YEARS)[number];
+
+const yearFiles = import.meta.glob<TourYear>('./data/stages-*.json', { import: 'default' });
+
+const riderFiles = import.meta.glob<TourRiders>('./data/riders-*.json', { import: 'default' });
+
+/** Loads one year's start list, with heights and masses. */
+export async function loadTourRiders(year: TourYearId): Promise<TourRiders> {
+  const load = riderFiles[`./data/riders-${year}.json`];
+  if (!load) throw new Error(`No start list for ${year}`);
+  return load();
+}
+
+/** Loads one year's stages on demand, so the page never ships all six years at once. */
+export async function loadTourYear(year: TourYearId): Promise<TourYear> {
+  const load = yearFiles[`./data/stages-${year}.json`];
+  if (!load) throw new Error(`No stage data for ${year}`);
+  return load();
+}
+
+/** Time trials are ridden alone; every other stage is a road stage. */
+export function isTimeTrial(stage: TourStage): boolean {
+  return /ITT|TTT/i.test(stage.type);
+}
+
+/**
+ * Air density at altitude: the International Standard Atmosphere's pressure
+ * and temperature lapse, scaled to 1.2 kg/m^3 at sea level, the value the
+ * stylized flat stage uses for a warm July day.
+ */
+export function airDensityAt(elevationM: number): number {
+  return 1.2 * (1 - (0.0065 * elevationM) / 288.15) ** 4.2559;
+}
+
+/** Same clamp and smoothing window as uploaded GPX files (routeProcessing.ts). */
+const GRADIENT_CLAMP_PCT = 25;
+const SMOOTHING_WINDOW = 5;
+/** Altitude bands for air density. 100 m changes density by about 1%. */
+const BAND_M = 100;
+/** Speeds are solved on this gradient grid and interpolated between. */
+const GRID_STEP_PCT = 0.25;
+/**
+ * Descent speed cap. Riders brake for corners, so on a long descent nobody
+ * reaches the speed that power and gravity alone would give. 80 km/h is a
+ * modeling choice, not a measured value.
+ */
+export const DESCENT_CAP_MS = 80 / 3.6;
+
+/** One stage as a Route, for charts and for the existing head-to-head simulator. */
+export function stageRoute(stage: TourStage): Route {
+  const smoothed = smoothElevation(stage.elevationM, SMOOTHING_WINDOW);
+  const points: RoutePoint[] = smoothed.map((elevation, i) => {
+    const step = i === 0 ? 0 : stage.stepM;
+    const rise = i === 0 ? 0 : elevation - smoothed[i - 1]!;
+    const gradientPct = step > 0 ? Math.max(-GRADIENT_CLAMP_PCT, Math.min(GRADIENT_CLAMP_PCT, (rise / step) * 100)) : 0;
+    return {
+      lat: null,
+      lon: null,
+      elevationM: stage.elevationM[i]!,
+      elevationSmoothedM: elevation,
+      distanceStepM: step,
+      cumulativeDistanceM: i * stage.stepM,
+      gradientPct,
+    };
+  });
+  return { points, totalDistanceM: (points.length - 1) * stage.stepM, sourceFormat: 'gpx', hasGps: false };
+}
+
+/** A stage reduced to how many meters it spends at each gradient, in each altitude band. */
+export interface StageTerrain {
+  bands: number[];
+  /** Parallel arrays: band index, gradient, meters. */
+  bandIndex: Int32Array;
+  gradientPct: Float64Array;
+  meters: Float64Array;
+}
+
+export function stageTerrain(stage: TourStage): StageTerrain {
+  return terrainFromRoute(stageRoute(stage));
+}
+
+/** Any Route (a Tour stage or an uploaded course) reduced to meters per gradient per altitude band. */
+export function terrainFromRoute({ points }: Route): StageTerrain {
+  const bins = new Map<string, { band: number; gradient: number; meters: number }>();
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i]!;
+    if (p.distanceStepM <= 0) continue;
+    const band = Math.floor((p.elevationSmoothedM + points[i - 1]!.elevationSmoothedM) / 2 / BAND_M);
+    const gradient = Math.round(p.gradientPct * 10) / 10;
+    const key = `${band}|${gradient}`;
+    const bin = bins.get(key);
+    if (bin) bin.meters += p.distanceStepM;
+    else bins.set(key, { band, gradient, meters: p.distanceStepM });
+  }
+  const bands = [...new Set([...bins.values()].map((b) => b.band))].sort((a, b) => a - b);
+  const all = [...bins.values()];
+  return {
+    bands,
+    bandIndex: Int32Array.from(all, (b) => bands.indexOf(b.band)),
+    gradientPct: Float64Array.from(all, (b) => b.gradient),
+    meters: Float64Array.from(all, (b) => b.meters),
+  };
+}
+
+const GRID = Array.from(
+  { length: Math.round((2 * GRADIENT_CLAMP_PCT) / GRID_STEP_PCT) + 1 },
+  (_, i) => -GRADIENT_CLAMP_PCT + i * GRID_STEP_PCT,
+);
+
+/** Speed (m/s) for one rider at every grid gradient, in each altitude band. */
+export type SpeedTable = Map<number, Float64Array>;
+
+export function speedTable(config: RiderConfig, bands: Iterable<number>): SpeedTable {
+  const physical = toRiderPhysicalParams(config);
+  const target = mechanicalPowerOutput(
+    { metabolicPowerW: config.physiology.metabolicPowerW, grossEfficiency: config.physiology.grossEfficiency },
+    physical,
+  );
+  const table: SpeedTable = new Map();
+  for (const band of bands) {
+    const airDensityKgM3 = airDensityAt((band + 0.5) * BAND_M);
+    table.set(
+      band,
+      Float64Array.from(GRID, (slopePct) =>
+        solveGroundVelocity(target, { ...config.conditions, airDensityKgM3, slopePct }, physical, { vMax: DESCENT_CAP_MS })
+          .velocityMs,
+      ),
+    );
+  }
+  return table;
+}
+
+function speedAt(row: Float64Array, gradientPct: number): number {
+  const x = (gradientPct + GRADIENT_CLAMP_PCT) / GRID_STEP_PCT;
+  const i = Math.min(row.length - 2, Math.max(0, Math.floor(x)));
+  const f = x - i;
+  return row[i]! * (1 - f) + row[i + 1]! * f;
+}
+
+/**
+ * How the bunch is modeled on road stages. On roads flatter than
+ * `belowGradientPct`, every rider sits in the bunch and moves at the bunch's
+ * speed (the average rider's), so no gaps open there. Gaps open only on
+ * steeper climbs, where speeds are low and shelter is worth little. The
+ * threshold is a modeling choice, not a measured value.
+ */
+export interface BunchModel {
+  table: SpeedTable;
+  belowGradientPct: number;
+}
+
+/** Finishing time (s) for one rider on one stage: alone, or sheltered by the bunch below the threshold. */
+export function stageTimeS(terrain: StageTerrain, table: SpeedTable, bunch?: BunchModel): number {
+  let time = 0;
+  for (let k = 0; k < terrain.meters.length; k++) {
+    const band = terrain.bands[terrain.bandIndex[k]!]!;
+    const gradient = terrain.gradientPct[k]!;
+    const source = bunch && gradient < bunch.belowGradientPct ? bunch.table : table;
+    const row = source.get(band);
+    if (!row) throw new Error('speedTable is missing an altitude band this stage uses');
+    time += terrain.meters[k]! / speedAt(row, gradient);
+  }
+  return time;
+}

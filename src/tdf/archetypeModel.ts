@@ -40,12 +40,18 @@ const GROSS_EFFICIENCY = 0.23;
 const DRIVETRAIN_EFFICIENCY_PCT = 97.6;
 
 /**
- * Projected frontal area from height (m) and mass (kg): Heil's prediction
- * equation for the time-trial position (Heil 2001, Eur J Appl Physiol
- * 85:358-366), with the coefficients as given by Faria et al. (2005) and
- * Camara et al. (2012). The original paper is paywalled and not yet read.
- * Only the ratio between archetypes is used, so the absolute scale comes from
- * referenceCda.
+ * Projected frontal area from height (m) and mass (kg): a scaled Du Bois body
+ * surface area plus a constant, 0.0293 H^0.725 M^0.425 + 0.0604.
+ *
+ * Source check, 2026-12-08: this is NOT in Heil 2001 (Eur J Appl Physiol
+ * 85:358-366), which was read in full. Heil's height-and-mass equation is his
+ * model 2, Ap = 0.00653 STA^0.183 TA^0.099 mb^0.493 h^1.163. Faria et al.
+ * (2005) and Camara et al. (2012) quote the form used here; it probably comes
+ * from Bassett et al. 1999 (Med Sci Sports Exerc 31:1665-1676), which is
+ * paywalled and not yet read. For a 1.86 m, 62 kg rider the two equations give
+ * the same ratio to the average rider (0.982), so the choice barely moves the
+ * results. Only the ratio between riders is used, so the absolute scale comes
+ * from referenceCda.
  */
 export function frontalAreaM2(heightM: number, massKg: number): number {
   return 0.0293 * heightM ** 0.725 * massKg ** 0.425 + 0.0604;
@@ -67,32 +73,31 @@ export interface PelotonReference {
   massKg: number;
 }
 
+/** One rider's power and drag from height and mass, under the current settings and locks. */
+export function buildRider(
+  name: ArchetypeName,
+  heightM: number,
+  bodyMassKg: number,
+  reference: PelotonReference,
+  settings: ArchetypeSettings,
+): ArchetypeRider {
+  const referencePowerW = settings.referencePowerWkg * reference.massKg;
+  const massKg = settings.lockMass ? reference.massKg : bodyMassKg;
+  const mechanicalPowerW = settings.lockPower
+    ? referencePowerW
+    : referencePowerW * (massKg / reference.massKg) ** settings.powerMassExponent;
+  const cda = settings.lockCda
+    ? settings.referenceCda
+    : settings.referenceCda * (frontalAreaM2(heightM, massKg) / frontalAreaM2(reference.heightM, reference.massKg));
+  return { name, heightM, massKg, mechanicalPowerW, powerWkg: mechanicalPowerW / massKg, cda, powerPerCda: mechanicalPowerW / cda };
+}
+
 export function buildArchetypeRiders(
   clusters: ArchetypeCluster[],
   reference: PelotonReference,
   settings: ArchetypeSettings,
 ): ArchetypeRider[] {
-  const referencePowerW = settings.referencePowerWkg * reference.massKg;
-  const referenceArea = frontalAreaM2(reference.heightM, reference.massKg);
-
-  return clusters.map((cluster) => {
-    const massKg = settings.lockMass ? reference.massKg : cluster.massKg;
-    const mechanicalPowerW = settings.lockPower
-      ? referencePowerW
-      : referencePowerW * (massKg / reference.massKg) ** settings.powerMassExponent;
-    const cda = settings.lockCda
-      ? settings.referenceCda
-      : settings.referenceCda * (frontalAreaM2(cluster.heightM, massKg) / referenceArea);
-    return {
-      name: cluster.name,
-      heightM: cluster.heightM,
-      massKg,
-      mechanicalPowerW,
-      powerWkg: mechanicalPowerW / massKg,
-      cda,
-      powerPerCda: mechanicalPowerW / cda,
-    };
-  });
+  return clusters.map((cluster) => buildRider(cluster.name, cluster.heightM, cluster.massKg, reference, settings));
 }
 
 export function toRiderConfig(rider: ArchetypeRider, settings: ArchetypeSettings, airDensityKgM3: number): RiderConfig {
