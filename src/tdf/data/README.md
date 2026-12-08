@@ -15,7 +15,8 @@ No raw GPX files, HTML pages or coordinates are stored here.
 Known issues, handled in the scripts:
 
 - 2023 bib 178 runs on into "Jasper Stuyven" on the source page; he is listed at bib 88.
-- 2026 "Nelsom Oliveira" is a typo for Nelson Oliveira.
+- 2026 "Nelsom Oliveira" is a typo for Nelson Oliveira; twelve other misspelled names (e.g. "Matthew
+  Binham" for Matthew Dinham) are corrected by name in `parse_startlists.py`.
 - 2025 bibs 184 and 214 each appear more than once on the source page, so riders are keyed by name.
 - 2026 stage 5: the index calls it flat and 158 km, but the GPX file runs 164 km and climbs to
   2,114 m. The stage carries a note saying so.
