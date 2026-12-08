@@ -6,6 +6,7 @@ import { RiderTwoProvider } from '../context/riderTwoContext';
 import { AboutPage } from '../pages/AboutPage';
 import { MethodologyPage } from '../pages/MethodologyPage';
 import { SimulatorPage } from '../pages/SimulatorPage';
+import { TourModePage } from '../pages/TourModePage';
 
 // HashRouter, not BrowserRouter: this deploys to a GitHub Pages project
 // page. BrowserRouter there needs the classic 404.html-copies-index.html
@@ -22,6 +23,7 @@ export function App() {
               <NavBar />
               <Routes>
                 <Route path="/" element={<SimulatorPage />} />
+                <Route path="/tour" element={<TourModePage />} />
                 <Route path="/methodology" element={<MethodologyPage />} />
                 <Route path="/about" element={<AboutPage />} />
               </Routes>

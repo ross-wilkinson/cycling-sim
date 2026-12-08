@@ -1,4 +1,4 @@
-import { Activity, BookOpen, User } from 'lucide-react';
+import { Activity, BookOpen, Mountain, User } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 
 const linkClassName = ({ isActive }: { isActive: boolean }) =>
@@ -15,6 +15,10 @@ export function NavBar() {
           <NavLink to="/" end className={linkClassName}>
             <Activity size={16} aria-hidden="true" />
             Simulator
+          </NavLink>
+          <NavLink to="/tour" className={linkClassName}>
+            <Mountain size={16} aria-hidden="true" />
+            Tour Mode
           </NavLink>
           <NavLink to="/methodology" className={linkClassName}>
             <BookOpen size={16} aria-hidden="true" />
