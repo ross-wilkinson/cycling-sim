@@ -122,7 +122,7 @@ interface VariableCardProps {
 
 function VariableCard({ title, why, lockLabel, locked, onLock, children }: VariableCardProps) {
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4">
+    <section className="flex flex-col gap-3 rounded-[20px] border border-border bg-surface p-5">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-fg">{title}</h3>
         {lockLabel && onLock && (
@@ -298,7 +298,7 @@ function StageProfileChart({
   }, [stage]);
   return (
     <figure>
-      <div className="h-48 rounded-lg border border-border bg-surface p-2">
+      <div className="h-48 rounded-[20px] border border-border bg-surface p-3">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 28, right: 16, bottom: 4, left: 0 }}>
             <CartesianGrid stroke={CHART_COLORS.grid} vertical={false} />
@@ -751,9 +751,12 @@ export function TourModePage() {
   };
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-8">
+    <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
       <header className="max-w-3xl">
-        <h1 className="mb-2 text-3xl font-bold tracking-tight text-fg">
+        <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-accent">
+          Tour de France &middot; 2022–2027 &middot; 126 Stages
+        </p>
+        <h1 className="mb-2.5 text-3xl font-bold tracking-[-0.025em] text-fg sm:text-[40px] sm:leading-[1.08]">
           Which riders suit which stage?
         </h1>
         <p className="text-base leading-relaxed text-fg-muted">
@@ -780,10 +783,10 @@ export function TourModePage() {
                     setYear(y);
                     setStageIndex(0);
                   }}
-                  className={`rounded-md border px-2.5 py-1 text-sm tabular-nums transition-colors ${
+                  className={`rounded-full border px-3 py-1 text-sm font-semibold tabular-nums transition-colors ${
                     y === year
                       ? 'border-accent bg-accent text-on-accent'
-                      : 'border-border text-fg hover:border-accent'
+                      : 'border-border bg-surface-alt text-fg hover:border-accent'
                   }`}
                 >
                   {y}
@@ -797,7 +800,7 @@ export function TourModePage() {
               id={riderSelectId}
               value={selectedRider ? selectedName! : ''}
               onChange={(e) => setSelectedName(e.target.value === '' ? null : e.target.value)}
-              className="rounded-md border border-border bg-surface-alt px-2 py-1.5 text-sm text-fg"
+              className="rounded-xl border border-border bg-surface-alt px-3 py-2 text-sm text-fg"
             >
               <option value="">Nobody</option>
               {data &&
@@ -957,7 +960,7 @@ export function TourModePage() {
                     ' Breakaway names the type of rider a break suits, where it should go, and its lead at the finish. The bar compares stages within this Tour.'}
                   {updating && <span className="ml-2 text-fg-subtle">Updating&hellip;</span>}
                 </p>
-                <div className="overflow-x-auto rounded-lg border border-border">
+                <div className="overflow-x-auto rounded-[20px] border border-border bg-surface">
                   <table className="w-full text-sm tabular-nums">
                     <thead className="bg-surface-alt text-left text-fg-muted">
                       <tr>
@@ -996,10 +999,10 @@ export function TourModePage() {
                                   aria-pressed={active}
                                   aria-label={`Stage ${stage.stage}`}
                                   onClick={() => setStageIndex(i)}
-                                  className={`min-w-8 rounded-md border px-2 py-0.5 ${
+                                  className={`min-w-8 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
                                     active
-                                      ? 'border-accent text-fg'
-                                      : 'border-border text-fg-muted hover:border-accent'
+                                      ? 'border-accent bg-accent text-on-accent'
+                                      : 'border-border bg-surface-alt text-fg-muted hover:border-accent hover:text-fg'
                                   }`}
                                 >
                                   {stage.stage}
@@ -1103,7 +1106,7 @@ export function TourModePage() {
                         Every rider: time behind the best-suited rider
                       </h3>
                       <TypeLegend />
-                      <div className="mt-2 h-80 rounded-lg border border-border bg-surface p-2">
+                      <div className="mt-2 h-80 rounded-[20px] border border-border bg-surface p-3">
                         <RiderScatter
                           points={gapPoints}
                           x={{
@@ -1162,7 +1165,7 @@ export function TourModePage() {
                 </p>
                 <TypeLegend />
                 <div className="mt-2 grid gap-4 lg:grid-cols-2">
-                  <figure className="flex h-80 flex-col rounded-lg border border-border bg-surface p-2">
+                  <figure className="flex h-80 flex-col rounded-[20px] border border-border bg-surface p-3">
                     <figcaption className="px-2 pt-1 text-xs text-fg-muted">
                       Height and mass
                     </figcaption>
@@ -1179,7 +1182,7 @@ export function TourModePage() {
                       />
                     </div>
                   </figure>
-                  <figure className="flex h-80 flex-col rounded-lg border border-border bg-surface p-2">
+                  <figure className="flex h-80 flex-col rounded-[20px] border border-border bg-surface p-3">
                     <figcaption className="px-2 pt-1 text-xs text-fg-muted">
                       Time against the median rider. Lower is faster uphill; further left is faster
                       on the flat.
@@ -1194,7 +1197,7 @@ export function TourModePage() {
                   </figure>
                 </div>
 
-                <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+                <div className="mt-4 overflow-x-auto rounded-[20px] border border-border bg-surface">
                   <table className="w-full text-sm tabular-nums">
                     <thead className="bg-surface-alt text-left text-fg-muted">
                       <tr>
@@ -1232,7 +1235,7 @@ export function TourModePage() {
                 </div>
               </section>
 
-              <section className="rounded-lg border border-border bg-surface p-4 text-sm leading-relaxed text-fg-muted">
+              <section className="rounded-[20px] border border-border bg-surface p-5 text-sm leading-relaxed text-fg-muted">
                 <h2 className="mb-2 text-base font-semibold text-fg">What this leaves out</h2>
                 <p>
                   This is a model of body size, not a race prediction. Every rider gets the same
