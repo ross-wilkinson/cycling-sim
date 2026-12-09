@@ -110,4 +110,22 @@ describe('TourModePage', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Average BMI' })).toBeInTheDocument();
   }, 30000);
+
+  it('updates the Fick clamp status note when sidebar power or mass locks change', async () => {
+    renderPage();
+    await stageTable('2027');
+    const note = () => screen.getByTestId('fick-clamp-note').textContent ?? '';
+    expect(note()).toMatch(/b = 0\.75/i);
+    expect(note()).toMatch(/neither w nor w\/kg is held equal/i);
+
+    fireEvent.click(screen.getByLabelText(/same watts for all/i));
+    await expect.poll(() => note()).toMatch(/watts are clamped.*absolute vo2max/i);
+
+    fireEvent.click(screen.getByLabelText(/same watts for all/i));
+    fireEvent.change(screen.getByLabelText(/power-to-mass exponent/i), { target: { value: '1' } });
+    await expect.poll(() => note()).toMatch(/b = 1\.00.*w\/kg is clamped.*relative vo2max/i);
+
+    fireEvent.click(screen.getByLabelText(/same mass for all/i));
+    await expect.poll(() => note()).toMatch(/same mass for all.*clamped equal/i);
+  }, 30000);
 });

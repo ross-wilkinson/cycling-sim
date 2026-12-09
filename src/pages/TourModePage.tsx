@@ -1324,7 +1324,54 @@ export function TourModePage() {
                   />
                 </div>
 
-                <div className="mt-4 overflow-x-auto rounded-2xl border border-border bg-surface-alt/50">
+                <p
+                  data-testid="fick-clamp-note"
+                  className="mt-3 rounded-xl border border-border bg-surface-alt/60 px-3 py-2 text-xs leading-relaxed text-fg-muted"
+                >
+                  <span className="font-medium text-fg">Fixed across rows:</span> GE ={' '}
+                  {grossEfficiencyPct.toFixed(1)}%, fVO<sub>2</sub> = {vo2FractionPct}%,
+                  a&ndash;vO<sub>2</sub> diff = 170 mL/L, HR<sub>max</sub> = 190 bpm.{' '}
+                  <span className="font-medium text-fg">Sidebar scaling:</span>{' '}
+                  {(() => {
+                    const { lockMass, lockPower, powerMassExponent } = deferredModel.settings;
+                    if (lockMass) {
+                      return (
+                        <>
+                          Same mass for all &mdash; mass, watts, W/kg, VO<sub>2max</sub>,{' '}
+                          Q&#775;<sub>max</sub>, and SV<sub>max</sub> are all clamped equal across
+                          rows.
+                        </>
+                      );
+                    }
+                    if (lockPower || Math.abs(powerMassExponent) < 1e-6) {
+                      return (
+                        <>
+                          {lockPower ? 'Same watts for all' : 'b = 0.00'} &mdash; watts are
+                          clamped, so absolute VO<sub>2max</sub>, Q&#775;<sub>max</sub>, and SV
+                          <sub>max</sub> are equal across rows while relative VO<sub>2max</sub>{' '}
+                          varies as 1/mass.
+                        </>
+                      );
+                    }
+                    if (Math.abs(powerMassExponent - 1) < 1e-6) {
+                      return (
+                        <>
+                          b = 1.00 &mdash; W/kg is clamped, so relative VO<sub>2max</sub> is equal
+                          across rows while absolute VO<sub>2max</sub>, Q&#775;<sub>max</sub>, and
+                          SV<sub>max</sub> scale linearly with mass.
+                        </>
+                      );
+                    }
+                    return (
+                      <>
+                        b = {powerMassExponent.toFixed(2)} &mdash; allometric scaling, so neither W
+                        nor W/kg is held equal across rider masses.
+                      </>
+                    );
+                  })()}
+                </p>
+
+                <div className="mt-3 overflow-x-auto rounded-2xl border border-border bg-surface-alt/50">
                   <table className="w-full text-sm tabular-nums">
                     <thead className="bg-surface-alt text-left text-fg-muted">
                       <tr>
