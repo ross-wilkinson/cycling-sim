@@ -1,6 +1,7 @@
 import type { Route } from '../parsers/types';
 import { cumulativeTimes, routeTrack, type BreakawayInputs } from './breakaway';
 import {
+  DEFAULT_ARCHETYPE_SETTINGS,
   buildRider,
   toRiderConfig,
   type ArchetypeSettings,
@@ -116,10 +117,12 @@ export function computeTour(
   bunchBelowGradientPct = 4,
 ): TourOutcome {
   const reference = pelotonReference(riders);
+  // Classify riders using the baseline physical model so counterfactual settings
+  // (e.g. powerMassExponent = 1.00 or locks) never flip who is a Climber vs Rouleur.
   const classification = classifyBySuitability(
     riders.map((r) => ({ id: riderId(r), heightM: r.heightM, massKg: r.massKg })),
     reference,
-    settings,
+    DEFAULT_ARCHETYPE_SETTINGS,
   );
   const terrains: StageTerrain[] = [
     ...stages.map(stageTerrain),

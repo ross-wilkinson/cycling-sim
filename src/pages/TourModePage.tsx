@@ -1,4 +1,5 @@
 import { useDeferredValue, useEffect, useId, useMemo, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -277,12 +278,26 @@ function ClimbMarker(props: { cx?: number; cy?: number; climb: Climb }) {
   );
 }
 
+function extractHoveredKm(state: {
+  activeLabel?: string | number;
+  isTooltipActive?: boolean;
+}): number | null {
+  if (state.isTooltipActive === false) return null;
+  if (state.activeLabel === undefined || state.activeLabel === '') return null;
+  const km = Number(state.activeLabel);
+  return Number.isFinite(km) ? km : null;
+}
+
 function StageProfileChart({
   stage,
   breakaway,
+  hoveredKm,
+  onHoverKm,
 }: {
   stage: TourStage;
   breakaway: Breakaway | null;
+  hoveredKm: number | null;
+  onHoverKm: (km: number | null) => void;
 }) {
   const climbs = useMemo(
     () => findClimbs(stage).filter((c) => MARKED_CATEGORIES.has(c.category)),
@@ -297,11 +312,56 @@ function StageProfileChart({
     });
     return out;
   }, [stage]);
+  const breakColor = breakaway ? ARCHETYPE_STYLE[breakaway.type].color : CHART_COLORS.elevationStroke;
   return (
     <figure>
-      <div className="h-48 rounded-[20px] border border-border bg-surface p-3">
+      {breakaway && (
+        <div
+          aria-label="Stage profile legend"
+          className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-fg-muted"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="inline-block h-3 w-4 rounded-sm border"
+              style={{
+                backgroundColor: `${breakColor}26`,
+                borderColor: `${breakColor}80`,
+              }}
+            />
+            Valid attack window
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="inline-block h-3.5 w-0 border-l-2 border-dashed"
+              style={{ borderColor: breakColor }}
+            />
+            Best attack km ({breakaway.attackKm.toFixed(0)} km)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="inline-block h-3 w-3 rounded-full border-[1.5px]"
+              style={{
+                backgroundColor: CHART_COLORS.tooltipBg,
+                borderColor: CHART_COLORS.elevationStroke,
+              }}
+            />
+            Categorized climbs
+          </span>
+        </div>
+      )}
+      <div className="h-48 rounded-[20px] border border-border bg-surface-alt/40 p-3">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 28, right: 16, bottom: 4, left: 0 }}>
+          <AreaChart
+            data={data}
+            syncId="stage-telemetry"
+            syncMethod="value"
+            onMouseMove={(state) => onHoverKm(extractHoveredKm(state))}
+            onMouseLeave={() => onHoverKm(null)}
+            margin={{ top: 28, right: 16, bottom: 4, left: 0 }}
+          >
             <CartesianGrid stroke={CHART_COLORS.grid} vertical={false} />
             <XAxis
               dataKey="km"
@@ -342,6 +402,16 @@ function StageProfileChart({
                 stroke={ARCHETYPE_STYLE[breakaway.type].color}
                 strokeWidth={2}
                 strokeDasharray="4 3"
+              />
+            )}
+            {hoveredKm !== null && (
+              <ReferenceLine
+                x={hoveredKm}
+                stroke="#f5f5f7"
+                strokeOpacity={0.65}
+                strokeWidth={1.5}
+                strokeDasharray="3 3"
+                ifOverflow="extendDomain"
               />
             )}
             {climbs.map((c) => (
@@ -489,7 +559,17 @@ function BreakawayCell({
 }
 
 /** The best break's lead over the closest chasing group, from the attack to the finish. */
-function BreakLeadChart({ breakaway, distanceKm }: { breakaway: Breakaway; distanceKm: number }) {
+function BreakLeadChart({
+  breakaway,
+  distanceKm,
+  hoveredKm,
+  onHoverKm,
+}: {
+  breakaway: Breakaway;
+  distanceKm: number;
+  hoveredKm: number | null;
+  onHoverKm: (km: number | null) => void;
+}) {
   const data = breakaway.lead.map((p) => ({ km: Number(p.km.toFixed(1)), s: Math.round(p.s) }));
   const color = ARCHETYPE_STYLE[breakaway.type].color;
   return (
@@ -498,9 +578,16 @@ function BreakLeadChart({ breakaway, distanceKm }: { breakaway: Breakaway; dista
         Lead of the {ARCHETYPE_STYLE[breakaway.type].plural.toLowerCase()} break over the closest
         chasing group
       </figcaption>
-      <div className="h-32 rounded-lg border border-border bg-surface p-2">
+      <div className="h-32 rounded-2xl border border-border bg-surface-alt/40 p-2">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 8, right: 16, bottom: 4, left: 0 }}>
+          <LineChart
+            data={data}
+            syncId="stage-telemetry"
+            syncMethod="value"
+            onMouseMove={(state) => onHoverKm(extractHoveredKm(state))}
+            onMouseLeave={() => onHoverKm(null)}
+            margin={{ top: 8, right: 16, bottom: 4, left: 0 }}
+          >
             <CartesianGrid stroke={CHART_COLORS.grid} vertical={false} />
             <XAxis
               dataKey="km"
@@ -517,6 +604,16 @@ function BreakLeadChart({ breakaway, distanceKm }: { breakaway: Breakaway; dista
               labelFormatter={(km) => `${km} km`}
               formatter={(v) => [formatGap(Number(v)), 'Lead']}
             />
+            {hoveredKm !== null && (
+              <ReferenceLine
+                x={hoveredKm}
+                stroke="#f5f5f7"
+                strokeOpacity={0.65}
+                strokeWidth={1.5}
+                strokeDasharray="3 3"
+                ifOverflow="extendDomain"
+              />
+            )}
             <Line
               type="monotone"
               dataKey="s"
@@ -609,6 +706,8 @@ export function TourModePage() {
   const [year, setYear] = useState<TourYearId>(2027);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [stageIndex, setStageIndex] = useState(0);
+  const [tableOpen, setTableOpen] = useState(false);
+  const [hovered, setHovered] = useState<{ key: string; km: number } | null>(null);
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [settings, setSettings] = useState<ArchetypeSettings>(DEFAULT_ARCHETYPE_SETTINGS);
   const [grossEfficiencyPct, setGrossEfficiencyPct] = useState(23);
@@ -666,6 +765,32 @@ export function TourModePage() {
     ? Math.max(1, ...breakaway.slice(0, stageCount).map((k) => k?.marginS ?? 0))
     : 1;
   const stageBreakaway = breakaway && selectedStage ? (breakaway[safeStage] ?? null) : null;
+  const stageSummary = useMemo(() => {
+    const counts = { Climber: 0, 'All-Rounder': 0, Rouleur: 0, bunch: 0, breakaways: 0 };
+    if (!shown || !stageCount) return counts;
+    for (let i = 0; i < stageCount; i++) {
+      const o = shown[i]!;
+      if (o.bunchFinish) counts.bunch += 1;
+      else counts[o.bestType] += 1;
+      if (breakaway?.[i]) counts.breakaways += 1;
+    }
+    return counts;
+  }, [shown, stageCount, breakaway]);
+  const leadingType = useMemo(() => {
+    const splitTotal =
+      stageSummary.Climber + stageSummary['All-Rounder'] + stageSummary.Rouleur;
+    if (splitTotal === 0) return 'All bunch finishes';
+    const sorted = [...ARCHETYPE_ORDER].sort((a, b) => stageSummary[b] - stageSummary[a]);
+    if (stageSummary[sorted[0]!] === stageSummary[sorted[1]!]) {
+      return `${sorted[0]} / ${sorted[1]} tie`;
+    }
+    return `${ARCHETYPE_STYLE[sorted[0]!].plural} (${stageSummary[sorted[0]!]})`;
+  }, [stageSummary]);
+
+  const stageHoverKey = `${year}-${safeStage}`;
+  const hoveredKm = hovered?.key === stageHoverKey ? hovered.km : null;
+  const setHoveredKm = (km: number | null) =>
+    setHovered(km === null ? null : { key: stageHoverKey, km });
   const typeOf = (r: TourRider): ArchetypeName =>
     outcome?.classification.type.get(riderId(r)) ?? 'All-Rounder';
   const selectedRider = data?.riders.find((r) => r.name === selectedName) ?? null;
@@ -721,26 +846,28 @@ export function TourModePage() {
     }
   }
 
-  const typeStats =
-    data && outcome
-      ? ARCHETYPE_ORDER.map((name) => {
-          const own = data.riders.filter((r) => typeOf(r) === name);
-          const avg = (f: (r: TourRider) => number) =>
-            own.reduce((s, r) => s + f(r), 0) / Math.max(1, own.length);
-          const masses = own.map((r) => r.massKg).sort((a, b) => a - b);
-          return {
-            name,
-            count: own.length,
-            height: avg((r) => r.heightM),
-            mass: avg((r) => r.massKg),
-            bmi: avg(bmi),
-            massRange: masses.length
-              ? `${masses[0]!.toFixed(0)}–${masses.at(-1)!.toFixed(0)} kg`
-              : '–',
-            estimated: own.filter((r) => r.massEstimated).length,
-          };
-        })
-      : [];
+  const typeStats = useMemo(() => {
+    if (!data || !outcome) return [];
+    return ARCHETYPE_ORDER.map((name) => {
+      const own = data.riders.filter(
+        (r) => (outcome.classification.type.get(riderId(r)) ?? 'All-Rounder') === name,
+      );
+      const avg = (f: (r: TourRider) => number) =>
+        own.reduce((s, r) => s + f(r), 0) / Math.max(1, own.length);
+      const masses = own.map((r) => r.massKg).sort((a, b) => a - b);
+      return {
+        name,
+        count: own.length,
+        height: avg((r) => r.heightM),
+        mass: avg((r) => r.massKg),
+        bmi: avg(bmi),
+        massRange: masses.length
+          ? `${masses[0]!.toFixed(0)}–${masses.at(-1)!.toFixed(0)} kg`
+          : '–',
+        estimated: own.filter((r) => r.massEstimated).length,
+      };
+    });
+  }, [data, outcome]);
 
   const measuredMass = data ? data.riders.filter((r) => !r.massEstimated).length : 0;
 
@@ -767,8 +894,10 @@ export function TourModePage() {
       };
     });
     if (selectedRider) {
+      const selectedType =
+        outcome.classification.type.get(riderId(selectedRider)) ?? 'All-Rounder';
       const built = buildRider(
-        typeOf(selectedRider),
+        selectedType,
         selectedRider.heightM,
         selectedRider.massKg,
         pelotonRef,
@@ -777,7 +906,7 @@ export function TourModePage() {
       rows.unshift({
         key: `selected-${selectedRider.name}`,
         label: selectedRider.name,
-        subtitle: `${selectedRider.team} · ${typeOf(selectedRider)}`,
+        subtitle: `${selectedRider.team} · ${selectedType}`,
         highlight: true,
         massKg: built.massKg,
         ...computeFickCardioEstimate(built.mechanicalPowerW, built.massKg, assumptions),
@@ -987,135 +1116,133 @@ export function TourModePage() {
           </VariableCard>
         </aside>
 
-        <main className="flex min-w-0 flex-1 flex-col gap-10" aria-busy={!outcome || updating}>
+        <main className="flex min-w-0 flex-1 flex-col gap-8" aria-busy={!outcome || updating}>
           {!data || !outcome ? (
             <p className="text-sm text-fg-muted" role="status">
               Loading the {year} Tour&hellip;
             </p>
           ) : (
             <>
-              <section aria-labelledby="tour-heading">
-                <h2 id="tour-heading" className="mb-1.5 text-lg font-semibold text-fg">
-                  The {year} Tour, stage by stage
-                </h2>
-                <p className="mb-4 text-sm text-fg-muted">
-                  A type&rsquo;s gap is its middle rider&rsquo;s time behind the fastest
-                  type&rsquo;s middle rider. Pick a stage to see every rider on it.
-                  {breakaway &&
-                    ' Breakaway names the type of rider a break suits, where it should go, and its lead at the finish. The bar compares stages within this Tour.'}
-                  {updating && <span className="ml-2 text-fg-subtle">Updating&hellip;</span>}
-                </p>
-                <div className="overflow-x-auto rounded-[20px] border border-border bg-surface">
-                  <table className="w-full text-sm tabular-nums">
-                    <thead className="bg-surface-alt text-left text-fg-muted">
-                      <tr>
-                        <th className="px-3 py-2 font-medium">Stage</th>
-                        <th className="px-3 py-2 font-medium">Route</th>
-                        {ARCHETYPE_ORDER.map((n) => (
-                          <th key={n} className="px-3 py-2 font-medium">
-                            {ARCHETYPE_STYLE[n].plural}
-                          </th>
-                        ))}
-                        {breakaway && <th className="px-3 py-2 font-medium">Breakaway</th>}
-                        {selectedRider && (
-                          <th className="whitespace-nowrap px-3 py-2 font-medium">
-                            {selectedRider.name}
-                          </th>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[...data.stages, ...extraRoutes].map((item, i) => {
-                        const o = shown![i]!;
-                        const stage = i < data.stages.length ? (item as TourStage) : null;
-                        const active = stage !== null && i === safeStage;
-                        const km = stage
-                          ? stage.distanceKm
-                          : extraRoutes[i - data.stages.length]!.totalDistanceM / 1000;
-                        return (
-                          <tr
-                            key={stage ? `s${stage.stage}` : `u${i}`}
-                            className={`border-t border-border ${active ? 'bg-surface-alt' : ''}`}
-                          >
-                            <th scope="row" className="px-3 py-2 text-left font-medium">
-                              {stage ? (
-                                <button
-                                  type="button"
-                                  aria-pressed={active}
-                                  aria-label={`Stage ${stage.stage}`}
-                                  onClick={() => setStageIndex(i)}
-                                  className={`min-w-8 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
-                                    active
-                                      ? 'border-accent bg-accent text-on-accent'
-                                      : 'border-border bg-surface-alt text-fg-muted hover:border-accent hover:text-fg'
-                                  }`}
-                                >
-                                  {stage.stage}
-                                </button>
-                              ) : (
-                                <span className="text-fg-muted">Yours</span>
-                              )}
-                            </th>
-                            <td className="px-3 py-2 text-fg">
-                              <div className="min-w-40">
-                                {stage ? stage.route : (file.fileName ?? 'Your course')}
-                              </div>
-                              <div className="text-xs text-fg-subtle">
-                                {stage
-                                  ? `${stage.type} · ${km.toFixed(0)} km · ${stage.climbM.toLocaleString('en-US')} m up`
-                                  : `Loaded on the Simulator page · ${km.toFixed(0)} km`}
-                              </div>
-                            </td>
-                            {o.bunchFinish ? (
-                              <td colSpan={3} className="px-3 py-2 text-fg-muted">
-                                Bunch finish: no climb is steep enough to split the riders
-                              </td>
-                            ) : (
-                              <>
-                                {ARCHETYPE_ORDER.map((n) => (
-                                  <td
-                                    key={n}
-                                    className={`px-3 py-2 ${o.bestType === n ? 'font-semibold text-fg' : 'text-fg-muted'}`}
-                                  >
-                                    {formatGap(o.typeGapS[n])}
-                                  </td>
-                                ))}
-                              </>
-                            )}
-                            {breakaway && (
-                              <td className="px-3 py-2">
-                                <BreakawayCell
-                                  breakaway={breakaway[i] ?? null}
-                                  maxMarginS={maxMarginS}
-                                />
-                              </td>
-                            )}
-                            {selectedRider && (
-                              <td className="whitespace-nowrap px-3 py-2 text-fg">
-                                {formatGap(o.timesS[selectedIndex]! - o.timesS[o.bestRider]!)}
-                                <div className="text-xs text-fg-subtle">
-                                  {ordinal(
-                                    1 +
-                                      [...o.timesS].filter((t) => t < o.timesS[selectedIndex]!)
-                                        .length,
-                                  )}
-                                </div>
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+              <section
+                aria-label="Tour summary"
+                className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+              >
+                <div className="rounded-[20px] border border-border bg-surface px-4 py-3">
+                  <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
+                    Tour &amp; Peloton
+                  </div>
+                  <div className="mt-1 text-base font-bold tabular-nums text-fg">{year} Tour</div>
+                  <div className="text-xs text-fg-subtle">
+                    {data.riders.length} riders
+                    {data.startListYear !== year ? ` (${data.startListYear} list)` : ''}
+                  </div>
+                </div>
+                <div className="rounded-[20px] border border-border bg-surface px-4 py-3">
+                  <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
+                    Most Stages Suited
+                  </div>
+                  <div className="mt-1 text-base font-bold tabular-nums text-fg">
+                    {leadingType}
+                  </div>
+                  <div className="text-xs tabular-nums text-fg-subtle">
+                    {stageSummary.Climber}C &middot; {stageSummary['All-Rounder']}AR &middot;{' '}
+                    {stageSummary.Rouleur}R
+                    {stageSummary.bunch > 0 ? ` · ${stageSummary.bunch} bunch` : ''}
+                  </div>
+                </div>
+                <div className="rounded-[20px] border border-border bg-surface px-4 py-3">
+                  <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
+                    Race Mode
+                  </div>
+                  <div className="mt-1 text-base font-bold tabular-nums text-fg">
+                    {inBunch ? `Bunch (<${bunchPct.toFixed(1)}%)` : 'Every rider solo'}
+                  </div>
+                  <div className="text-xs text-fg-subtle">
+                    {stageSummary.bunch > 0
+                      ? `${stageSummary.bunch} bunch finishes`
+                      : 'All stages split riders'}
+                  </div>
+                </div>
+                <div className="rounded-[20px] border border-border bg-surface px-4 py-3">
+                  <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
+                    {selectedRider ? 'Following Rider' : 'Breakaways'}
+                  </div>
+                  <div className="mt-1 truncate text-base font-bold tabular-nums text-fg">
+                    {selectedRider
+                      ? selectedRider.name
+                      : inBunch
+                        ? `${stageSummary.breakaways} of ${stageCount} pay`
+                        : 'Disabled in solo'}
+                  </div>
+                  <div className="truncate text-xs text-fg-subtle">
+                    {selectedRider
+                      ? `${typeOf(selectedRider)} · ${selectedRider.massKg.toFixed(1)} kg`
+                      : inBunch
+                        ? 'Stages with valid attack'
+                        : 'Turn on bunch to test'}
+                  </div>
                 </div>
               </section>
 
               {selectedStage && stageOutcome && (
-                <section aria-labelledby="stage-heading">
-                  <h2 id="stage-heading" className="mb-1.5 text-lg font-semibold text-fg">
-                    Stage {selectedStage.stage}: {selectedStage.route}
-                  </h2>
-                  <p className="mb-4 text-sm text-fg-muted">
+                <section
+                  aria-labelledby="stage-heading"
+                  className="rounded-[24px] border border-border bg-surface p-5 sm:p-6"
+                >
+                  <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-[0.07em] text-accent">
+                        Stage {selectedStage.stage} of {stageCount} &middot; {selectedStage.type}
+                        {updating && (
+                          <span className="ml-2 font-normal normal-case tracking-normal text-fg-subtle">
+                            Updating&hellip;
+                          </span>
+                        )}
+                      </p>
+                      <h2
+                        id="stage-heading"
+                        className="mt-1 text-xl font-bold tracking-tight text-fg sm:text-2xl"
+                      >
+                        Stage {selectedStage.stage}: {selectedStage.route}
+                      </h2>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label="Previous stage"
+                        disabled={safeStage === 0}
+                        onClick={() => setStageIndex((i) => Math.max(0, i - 1))}
+                        className="btn-secondary !px-2.5 !py-1.5 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <ChevronLeft size={16} aria-hidden="true" />
+                        Prev
+                      </button>
+                      <select
+                        aria-label="Select stage"
+                        value={safeStage}
+                        onChange={(e) => setStageIndex(Number(e.target.value))}
+                        className="max-w-[230px] truncate rounded-full border border-border bg-surface-alt px-3 py-1.5 text-xs font-semibold text-fg"
+                      >
+                        {data.stages.map((s, idx) => (
+                          <option key={s.stage} value={idx}>
+                            Stage {s.stage}: {s.route}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        aria-label="Next stage"
+                        disabled={safeStage >= stageCount - 1}
+                        onClick={() => setStageIndex((i) => Math.min(stageCount - 1, i + 1))}
+                        className="btn-secondary !px-2.5 !py-1.5 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Next
+                        <ChevronRight size={16} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <p className="mb-4 mt-4 text-sm text-fg-muted">
                     {selectedStage.distanceKm.toFixed(0)} km with{' '}
                     {selectedStage.climbM.toLocaleString('en-US')} m of climbing.{' '}
                     {isTimeTrial(selectedStage)
@@ -1129,11 +1256,18 @@ export function TourModePage() {
                       <span className="mt-1 block text-fg-subtle">Note: {selectedStage.note}</span>
                     )}
                   </p>
-                  <StageProfileChart stage={selectedStage} breakaway={stageBreakaway} />
+                  <StageProfileChart
+                    stage={selectedStage}
+                    breakaway={stageBreakaway}
+                    hoveredKm={hoveredKm}
+                    onHoverKm={setHoveredKm}
+                  />
                   {stageBreakaway && (
                     <BreakLeadChart
                       breakaway={stageBreakaway}
                       distanceKm={selectedStage.distanceKm}
+                      hoveredKm={hoveredKm}
+                      onHoverKm={setHoveredKm}
                     />
                   )}
                   {!isTimeTrial(selectedStage) && (
@@ -1151,7 +1285,7 @@ export function TourModePage() {
                         Every rider: time behind the best-suited rider
                       </h3>
                       <TypeLegend />
-                      <div className="mt-2 h-80 rounded-[20px] border border-border bg-surface p-3">
+                      <div className="mt-2 h-80 rounded-[20px] border border-border bg-surface-alt/40 p-3">
                         <RiderScatter
                           points={gapPoints}
                           x={{
@@ -1193,6 +1327,169 @@ export function TourModePage() {
                   </div>
                 </section>
               )}
+
+              <section
+                aria-labelledby="tour-heading"
+                className="rounded-[20px] border border-border bg-surface p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 id="tour-heading" className="text-lg font-semibold text-fg">
+                      The {year} Tour, stage by stage
+                    </h2>
+                    <p className="mt-0.5 text-xs tabular-nums text-fg-muted">
+                      All {stageCount} stages &middot; Climbers {stageSummary.Climber} &middot;
+                      All-Rounders {stageSummary['All-Rounder']} &middot; Rouleurs{' '}
+                      {stageSummary.Rouleur}
+                      {stageSummary.bunch > 0 && ` · Bunch ${stageSummary.bunch}`}
+                      {extraRoutes.length > 0 && ` · +${extraRoutes.length} custom`}
+                      {updating && <span className="ml-2 text-fg-subtle">Updating&hellip;</span>}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={tableOpen}
+                    onClick={() => setTableOpen((open) => !open)}
+                    className="btn-secondary shrink-0"
+                  >
+                    {tableOpen ? (
+                      <>
+                        Hide stage table
+                        <ChevronUp size={15} aria-hidden="true" />
+                      </>
+                    ) : (
+                      <>
+                        Expand stage table
+                        <ChevronDown size={15} aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {tableOpen && (
+                  <div className="mt-4">
+                    <p className="mb-3 text-sm text-fg-muted">
+                      A type&rsquo;s gap is its middle rider&rsquo;s time behind the fastest
+                      type&rsquo;s middle rider. Click any stage row to inspect it above.
+                      {breakaway &&
+                        ' Breakaway names the type of rider a break suits, where it should go, and its lead at the finish. The bar compares stages within this Tour.'}
+                    </p>
+                    <div className="overflow-x-auto rounded-2xl border border-border bg-surface-alt/30">
+                      <table className="w-full text-sm tabular-nums">
+                        <thead className="bg-surface-alt text-left text-fg-muted">
+                          <tr>
+                            <th className="px-3 py-2 font-medium">Stage</th>
+                            <th className="px-3 py-2 font-medium">Route</th>
+                            {ARCHETYPE_ORDER.map((n) => (
+                              <th key={n} className="px-3 py-2 font-medium">
+                                {ARCHETYPE_STYLE[n].plural}
+                              </th>
+                            ))}
+                            {breakaway && <th className="px-3 py-2 font-medium">Breakaway</th>}
+                            {selectedRider && (
+                              <th className="whitespace-nowrap px-3 py-2 font-medium">
+                                {selectedRider.name}
+                              </th>
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {[...data.stages, ...extraRoutes].map((item, i) => {
+                            const o = shown![i]!;
+                            const stage = i < data.stages.length ? (item as TourStage) : null;
+                            const active = stage !== null && i === safeStage;
+                            const km = stage
+                              ? stage.distanceKm
+                              : extraRoutes[i - data.stages.length]!.totalDistanceM / 1000;
+                            return (
+                              <tr
+                                key={stage ? `s${stage.stage}` : `u${i}`}
+                                onClick={stage ? () => setStageIndex(i) : undefined}
+                                className={`border-t border-border transition-colors ${
+                                  active
+                                    ? 'bg-accent/12'
+                                    : stage
+                                      ? 'cursor-pointer hover:bg-surface-hover/70'
+                                      : ''
+                                }`}
+                              >
+                                <th scope="row" className="px-3 py-2 text-left font-medium">
+                                  {stage ? (
+                                    <button
+                                      type="button"
+                                      aria-pressed={active}
+                                      aria-label={`Stage ${stage.stage}`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setStageIndex(i);
+                                      }}
+                                      className={`min-w-8 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
+                                        active
+                                          ? 'border-accent bg-accent text-on-accent'
+                                          : 'border-border bg-surface-alt text-fg-muted hover:border-accent hover:text-fg'
+                                      }`}
+                                    >
+                                      {stage.stage}
+                                    </button>
+                                  ) : (
+                                    <span className="text-fg-muted">Yours</span>
+                                  )}
+                                </th>
+                                <td className="px-3 py-2 text-fg">
+                                  <div className="min-w-40">
+                                    {stage ? stage.route : (file.fileName ?? 'Your course')}
+                                  </div>
+                                  <div className="text-xs text-fg-subtle">
+                                    {stage
+                                      ? `${stage.type} · ${km.toFixed(0)} km · ${stage.climbM.toLocaleString('en-US')} m up`
+                                      : `Loaded on the Simulator page · ${km.toFixed(0)} km`}
+                                  </div>
+                                </td>
+                                {o.bunchFinish ? (
+                                  <td colSpan={3} className="px-3 py-2 text-fg-muted">
+                                    Bunch finish: no climb is steep enough to split the riders
+                                  </td>
+                                ) : (
+                                  <>
+                                    {ARCHETYPE_ORDER.map((n) => (
+                                      <td
+                                        key={n}
+                                        className={`px-3 py-2 ${o.bestType === n ? 'font-semibold text-fg' : 'text-fg-muted'}`}
+                                      >
+                                        {formatGap(o.typeGapS[n])}
+                                      </td>
+                                    ))}
+                                  </>
+                                )}
+                                {breakaway && (
+                                  <td className="px-3 py-2">
+                                    <BreakawayCell
+                                      breakaway={breakaway[i] ?? null}
+                                      maxMarginS={maxMarginS}
+                                    />
+                                  </td>
+                                )}
+                                {selectedRider && (
+                                  <td className="whitespace-nowrap px-3 py-2 text-fg">
+                                    {formatGap(o.timesS[selectedIndex]! - o.timesS[o.bestRider]!)}
+                                    <div className="text-xs text-fg-subtle">
+                                      {ordinal(
+                                        1 +
+                                          [...o.timesS].filter((t) => t < o.timesS[selectedIndex]!)
+                                            .length,
+                                      )}
+                                    </div>
+                                  </td>
+                                )}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </section>
 
               <section aria-labelledby="peloton-heading">
                 <h2 id="peloton-heading" className="mb-1.5 text-lg font-semibold text-fg">

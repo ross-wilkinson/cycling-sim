@@ -9,6 +9,8 @@ import {
 import { clusterPeloton } from './kmeans';
 import { TOUR_2025_PELOTON, TOUR_START_LIST_SIZE, samplePeloton, type PelotonRider } from './peloton';
 import { STYLIZED_STAGES, buildSegmentRoute } from './stages';
+import { loadTourRiders, loadTourYear } from './tour';
+import { computeTour, riderId } from './tourResults';
 
 function stats(riders: PelotonRider[]) {
   const n = riders.length;
@@ -98,5 +100,28 @@ describe('buildSegmentRoute', () => {
     ]);
     expect(route.totalDistanceM).toBeCloseTo(3000, 6);
     expect(route.points.at(-1)!.elevationM).toBeCloseTo(100 - 40, 6);
+  });
+});
+
+describe('computeTour classification invariance', () => {
+  it('keeps Climber < All-Rounder < Rouleur mean mass across powerMassExponent values', async () => {
+    const [{ stages }, { riders }] = await Promise.all([loadTourYear(2025), loadTourRiders(2025)]);
+    const sampleStages = [stages[0]!];
+    const baseline = computeTour(sampleStages, riders, DEFAULT_ARCHETYPE_SETTINGS).classification.type;
+
+    for (const powerMassExponent of [0, 0.5, 0.75, 1]) {
+      const outcome = computeTour(sampleStages, riders, {
+        ...DEFAULT_ARCHETYPE_SETTINGS,
+        powerMassExponent,
+      });
+      expect(outcome.classification.type).toEqual(baseline);
+
+      const meanMass = (role: 'Climber' | 'All-Rounder' | 'Rouleur') => {
+        const own = riders.filter((r) => outcome.classification.type.get(riderId(r)) === role);
+        return own.reduce((s, r) => s + r.massKg, 0) / own.length;
+      };
+      expect(meanMass('Climber')).toBeLessThan(meanMass('All-Rounder'));
+      expect(meanMass('All-Rounder')).toBeLessThan(meanMass('Rouleur'));
+    }
   });
 });

@@ -11,13 +11,20 @@ function renderPage() {
   );
 }
 
-async function stageTable(yearLabel = '2027') {
+async function stageSection(yearLabel = '2027') {
   const heading = await screen.findByRole(
     'heading',
     { name: new RegExp(`the ${yearLabel} tour, stage by stage`, 'i') },
     { timeout: 15000 },
   );
-  return heading.closest('section')!.querySelector('table')!;
+  return heading.closest('section')!;
+}
+
+async function stageTable(yearLabel = '2027') {
+  const section = await stageSection(yearLabel);
+  const expandBtn = within(section).queryByRole('button', { name: /expand stage table/i });
+  if (expandBtn) fireEvent.click(expandBtn);
+  return section.querySelector('table')!;
 }
 
 async function selectYear2025() {
@@ -128,4 +135,84 @@ describe('TourModePage', () => {
     fireEvent.click(screen.getByLabelText(/same mass for all/i));
     await expect.poll(() => note()).toMatch(/same mass for all.*clamped equal/i);
   }, 30000);
+
+  it('features the selected stage with Prev/Next/picker controls and collapses the 21-stage table by default', async () => {
+    renderPage();
+    const section = await stageSection('2027');
+    const toggleBtn = within(section).getByRole('button', { name: /expand stage table/i });
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(within(section).getByText(/all 21 stages · climbers/i)).toBeInTheDocument();
+    expect(section.querySelector('table')).toBeNull();
+
+    // Switch to 2025 and step through stages using the feature card header controls.
+    fireEvent.click(screen.getByRole('button', { name: '2025' }));
+    await stageSection('2025');
+    expect(screen.getByRole('heading', { name: /^stage 1: lille/i })).toBeInTheDocument();
+    // Stage 1 has a breakaway, so the inline legend strip is rendered in the Stage Profile header.
+    const legend = screen.getByLabelText(/stage profile legend/i);
+    expect(within(legend).getByText(/valid attack window/i)).toBeInTheDocument();
+    expect(within(legend).getByText(/best attack km/i)).toBeInTheDocument();
+    expect(within(legend).getByText(/categorized climbs/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /next stage/i }));
+    expect(screen.getByRole('heading', { name: /^stage 2:/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /previous stage/i }));
+    expect(screen.getByRole('heading', { name: /^stage 1: lille/i })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/select stage/i), { target: { value: '13' } });
+    expect(screen.getByRole('heading', { name: /^stage 14:/i })).toBeInTheDocument();
+
+    // Expand stage table and click anywhere on Stage 3's row (not just the Stage button).
+    const s2025 = await stageSection('2025');
+    fireEvent.click(within(s2025).getByRole('button', { name: /expand stage table/i }));
+    const table = s2025.querySelector('table')!;
+    const stage3Row = within(table).getAllByRole('row')[3]!;
+    fireEvent.click(within(stage3Row).getByText(/valenciennes/i));
+    expect(screen.getByRole('heading', { name: /^stage 3: valenciennes/i })).toBeInTheDocument();
+
+    fireEvent.click(within(s2025).getByRole('button', { name: /hide stage table/i }));
+    expect(s2025.querySelector('table')).toBeNull();
+  }, 30000);
+
+  it('never inverts Climber < All-Rounder < Rouleur mass across powerMassExponent values', async () => {
+    renderPage();
+    await stageSection('2027');
+    const slider = screen.getByLabelText(/power-to-mass exponent/i);
+
+    const parseMass = (text: string) => {
+      const m = text.match(/(\d+(?:\.\d+)?)\s*kg/);
+      return m ? Number(m[1]) : NaN;
+    };
+
+    const startListTable = screen
+      .getByRole('columnheader', { name: 'Average mass' })
+      .closest('table')!;
+    const fickTable = screen
+      .getByRole('columnheader', { name: 'Rider / Type' })
+      .closest('table')!;
+
+    for (const exp of ['0', '0.5', '0.75', '1']) {
+      fireEvent.change(slider, { target: { value: exp } });
+      await expect
+        .poll(() => screen.getByTestId('fick-clamp-note').textContent ?? '', { timeout: 15000 })
+        .toMatch(new RegExp(`b = ${Number(exp).toFixed(2)}`));
+
+      const getStartListMass = (role: string) => {
+        const row = within(startListTable).getByRole('rowheader', { name: role }).closest('tr')!;
+        return parseMass(within(row).getAllByRole('cell')[2]!.textContent ?? '');
+      };
+      expect(getStartListMass('Climber')).toBeLessThan(getStartListMass('All-Rounder'));
+      expect(getStartListMass('All-Rounder')).toBeLessThan(getStartListMass('Rouleur'));
+
+      const getFickMass = (role: string) => {
+        const header = within(fickTable).getByRole('rowheader', {
+          name: new RegExp(`^${role}`),
+        });
+        return parseMass(header.textContent ?? '');
+      };
+      expect(getFickMass('Climber')).toBeLessThan(getFickMass('All-Rounder'));
+      expect(getFickMass('All-Rounder')).toBeLessThan(getFickMass('Rouleur'));
+    }
+  }, 45000);
 });
