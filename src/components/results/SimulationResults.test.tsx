@@ -142,16 +142,19 @@ describe('SimulationResults', () => {
       expect(absCells[2]).toHaveTextContent(r2Abs);
     };
 
-    // Initial render at 85% fVO2max:
+    // Initial render at 85% fVO2max + duration reference cue:
+    expect(screen.getByText(/~60–70% full 4–5 h stage/i)).toBeInTheDocument();
     assertVo2Synced('95.9', '5.47', '75.3', '4.89');
 
-    // Change fVO2max slider to 90%:
+    // Change fVO2max slider across the widened 60–95% range:
     const slider = screen.getByLabelText(/sustained fvo2max/i);
-    fireEvent.change(slider, { target: { value: '90' } });
-    assertVo2Synced('90.6', '5.16', '71.1', '4.62');
+    expect(slider).toHaveAttribute('min', '60');
+    expect(slider).toHaveAttribute('max', '95');
 
-    // Change fVO2max slider to 80%:
-    fireEvent.change(slider, { target: { value: '80' } });
-    assertVo2Synced('101.9', '5.81', '80.0', '5.20');
+    fireEvent.change(slider, { target: { value: '65' } });
+    assertVo2Synced('125.4', '7.15', '98.4', '6.40');
+
+    fireEvent.change(slider, { target: { value: '95' } });
+    assertVo2Synced('85.8', '4.89', '67.3', '4.38');
   });
 });

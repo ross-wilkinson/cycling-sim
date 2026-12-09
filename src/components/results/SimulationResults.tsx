@@ -305,7 +305,7 @@ export function SimulationResults({
             </h3>
           </div>
 
-          <div className="flex flex-col gap-1 sm:w-64">
+          <div className="flex flex-col gap-1 sm:w-80">
             <div className="flex items-center justify-between text-xs text-fg-muted">
               <label htmlFor={fvo2Id}>
                 Sustained fVO<sub>2max</sub>
@@ -315,13 +315,16 @@ export function SimulationResults({
             <input
               id={fvo2Id}
               type="range"
-              min={80}
-              max={90}
+              min={60}
+              max={95}
               step={1}
               value={vo2FractionPct}
               onChange={(e) => setVo2FractionPct(Number(e.target.value))}
               className="accent-accent"
             />
+            <p className="text-[11px] leading-snug text-fg-subtle">
+              ~60&ndash;70% full 4&ndash;5 h stage &middot; ~80&ndash;87% 40&ndash;60 min climb/TT &middot; ~88&ndash;93% 15&ndash;30 min climb
+            </p>
           </div>
         </div>
 
@@ -373,9 +376,9 @@ export function SimulationResults({
         <p className="mt-3 text-xs leading-relaxed text-fg-subtle">
           Derived from each rider&rsquo;s sustained power, gross efficiency, and drivetrain
           efficiency using Fick&rsquo;s Principle (a&ndash;vO<sub>2</sub> diff = 170 mL/L, HR
-          <sub>max</sub> = 190 bpm). The 80&ndash;90% fVO<sub>2max</sub> range (85% default)
-          reflects a decisive ~40&ndash;60 min climb or TT effort, rather than a 4&ndash;5 h
-          whole-stage average (~60&ndash;70% VO<sub>2max</sub>).
+          <sub>max</sub> = 190 bpm). Adjustable across 60&ndash;95% fVO<sub>2max</sub> (85% default
+          for a decisive ~40&ndash;60 min climb or TT, down to ~60&ndash;70% for full 4&ndash;5 h
+          stage averages and up to ~88&ndash;93% for shorter 15&ndash;30 min climbs).
         </p>
       </section>
 

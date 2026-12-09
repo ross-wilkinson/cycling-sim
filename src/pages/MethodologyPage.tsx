@@ -167,16 +167,16 @@ export function MethodologyPage() {
           </li>
           <li className="rounded-md border border-border bg-surface p-3.5">
             <strong className="text-fg">
-              Fractional utilization of VO<sub>2max</sub> (80&ndash;90% for decisive climbs and TTs;
-              0.85 default across Simulator &amp; Tour Mode).
+              Fractional utilization of VO<sub>2max</sub> (60&ndash;95% slider range; 0.85 default
+              across Simulator &amp; Tour Mode).
             </strong>{' '}
-            Elite road cyclists sustain roughly 80&ndash;85% of VO<sub>2max</sub> (range
-            ~80&ndash;88%, approaching ~90% on maximal ~35&ndash;40 min ascents such as Alpe
-            d&apos;Huez) during a decisive 40&ndash;60 minute climb or individual time trial. Over a
-            full 4&ndash;5 hour Tour stage, average intensity is much lower (~60&ndash;70% VO
-            <sub>2max</sub>); both Tour Mode&apos;s 5.5 W/kg reference power and the Simulator&apos;s
-            Fick &amp; KPI VO<sub>2max</sub> estimates default to 85% fVO<sub>2max</sub> (adjustable
-            80&ndash;90%) to represent decisive climb/TT physiology rather than whole-stage averages. Literature basis: Joyner, M. J.,
+            Elite road cyclists sustain roughly 80&ndash;87% of VO<sub>2max</sub> during a
+            decisive 40&ndash;60 minute climb or individual time trial, rising to ~88&ndash;93% on
+            shorter ~15&ndash;30 minute ascents and dropping to ~60&ndash;70% over a full
+            4&ndash;5 hour Tour stage average. Both Tour Mode&apos;s 5.5 W/kg reference power and
+            the Simulator&apos;s Fick &amp; KPI VO<sub>2max</sub> estimates default to 85% fVO
+            <sub>2max</sub> (adjustable 60&ndash;95%) to center on decisive climb/TT physiology
+            while allowing full-stage and short-climb comparisons. Literature basis: Joyner, M. J.,
             &amp; Coyle, E. F. (2008). Endurance exercise performance: the physiology of champions.{' '}
             <em>Journal of Physiology, 586</em>(1), 35&ndash;44; Lucia, A., Hoyos, J., &amp;
             Chicharro, J. L. (2001). Physiology of professional road cycling.{' '}

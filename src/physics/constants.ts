@@ -8,8 +8,8 @@ export const ENERGY_PER_LITER_O2 = 348.67;
 /**
  * Fallback fraction of VO2max when not explicitly supplied by UI controls;
  * both Simulator and Tour Mode Fick estimates default to 0.85 (adjustable
- * 0.80–0.90) for 40–60 min decisive climbs/TTs (Joyner & Coyle 2008;
- * Lucia et al. 2001, 2003; Mujika & Padilla 2001).
+ * 0.60–0.95 across full 4–5 h stages, 40–60 min climbs/TTs, and 15–30 min
+ * climbs; Joyner & Coyle 2008; Lucia et al. 2001, 2003; Mujika & Padilla 2001).
  */
 export const DEFAULT_VO2MAX_INTENSITY_FRACTION = 0.9;
 

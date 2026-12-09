@@ -54,7 +54,7 @@ export interface FickAssumptions {
   grossEfficiency: number;
   /** Drivetrain mechanical efficiency (fraction, default 0.976). */
   drivetrainEfficiency: number;
-  /** Sustained fraction of VO2max (typical 30–60 min climb/threshold range 0.80–0.90). */
+  /** Sustained fraction of VO2max (60–95% range across full stages to short climbs; default 0.85). */
   fractionalUtilization: number;
   /** Peak arterial-venous O2 difference at VO2max (mL O2 / L blood; elite endurance ~170 mL/L). */
   avO2DiffMaxMlPerL: number;

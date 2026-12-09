@@ -45,6 +45,10 @@ describe('TourModePage', () => {
     expect(
       screen.getByRole('heading', { name: /implied vo2max and peak cardiac output/i }),
     ).toBeInTheDocument();
+    const fvo2Slider = screen.getByLabelText(/sustained fraction of vo2max/i);
+    expect(fvo2Slider).toHaveAttribute('min', '60');
+    expect(fvo2Slider).toHaveAttribute('max', '95');
+    expect(screen.getByText(/~60–70% full 4–5 h stage/i)).toBeInTheDocument();
   }, 30000);
 
   it('scores every stage of the 2025 Tour with a fastest type', async () => {

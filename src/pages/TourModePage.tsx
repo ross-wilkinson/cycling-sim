@@ -1760,11 +1760,11 @@ export function TourModePage() {
                 </div>
                 <p className="mt-1.5 text-sm leading-relaxed text-fg-muted">
                   Sustaining your selected power output sets a minimum oxygen cost. Pairing gross
-                  cycling efficiency and fractional utilization (85% default, 80&ndash;90% range
-                  for a decisive 40&ndash;60 min climb or time trial, rather than a 4&ndash;5 h
-                  stage average) with Fick&rsquo;s Principle (VO<sub>2max</sub> = HR<sub>max</sub>{' '}
-                  &times; SV<sub>max</sub> &times; a&ndash;vO<sub>2</sub> diff<sub>max</sub>) shows
-                  the aerobic ceiling and peak cardiac output each rider category
+                  cycling efficiency and fractional utilization (85% default, adjustable 60&ndash;95%
+                  from full 4&ndash;5 h stages to short 15&ndash;30 min climbs) with Fick&rsquo;s
+                  Principle (VO<sub>2max</sub> = HR<sub>max</sub> &times; SV<sub>max</sub> &times;
+                  a&ndash;vO<sub>2</sub> diff<sub>max</sub>) shows the aerobic ceiling and peak
+                  cardiac output each rider category
                   {selectedRider ? ` and ${selectedRider.name}` : ''} would need.
                 </p>
 
@@ -1778,15 +1778,20 @@ export function TourModePage() {
                     format={(v) => `${v.toFixed(1)}%`}
                     onChange={setGrossEfficiencyPct}
                   />
-                  <Slider
-                    label="Sustained fraction of VO2max"
-                    value={vo2FractionPct}
-                    min={80}
-                    max={90}
-                    step={1}
-                    format={(v) => `${v}%`}
-                    onChange={setVo2FractionPct}
-                  />
+                  <div>
+                    <Slider
+                      label="Sustained fraction of VO2max"
+                      value={vo2FractionPct}
+                      min={60}
+                      max={95}
+                      step={1}
+                      format={(v) => `${v}%`}
+                      onChange={setVo2FractionPct}
+                    />
+                    <p className="mt-1 text-[11px] leading-snug text-fg-subtle">
+                      ~60&ndash;70% full 4&ndash;5 h stage &middot; ~80&ndash;87% 40&ndash;60 min climb/TT &middot; ~88&ndash;93% 15&ndash;30 min climb
+                    </p>
+                  </div>
                 </div>
 
                 <p
@@ -1880,10 +1885,10 @@ export function TourModePage() {
                   Assumptions: 1 L O<sub>2</sub> = 348.67 W&middot;min (P&eacute;ronnet &amp;
                   Massicotte, 1991), drivetrain efficiency 97.6%, peak a&ndash;vO<sub>2</sub> diff =
                   170 mL O<sub>2</sub>/L blood (elite male endurance range 165&ndash;180 mL/L), and
-                  HR<sub>max</sub> = 190 bpm. The 5.5 W/kg default and 80&ndash;90% fVO<sub>2max</sub>{' '}
-                  reflect a decisive ~40&ndash;60 min climb or TT effort (WorldTour riders average
-                  ~60&ndash;70% VO<sub>2max</sub> over a full 4&ndash;5 h stage; Joyner &amp; Coyle,
-                  2008; Lucia et al., 2001, 2003). Lighter climbers carry higher relative VO
+                  HR<sub>max</sub> = 190 bpm. The 5.5 W/kg default and 85% fVO<sub>2max</sub>{' '}
+                  default (adjustable 60&ndash;95%: ~60&ndash;70% for a full 4&ndash;5 h stage,
+                  ~80&ndash;87% for a decisive 40&ndash;60 min climb/TT, ~88&ndash;93% for a shorter
+                  15&ndash;30 min climb; Joyner &amp; Coyle, 2008; Lucia et al., 2001, 2003). Lighter climbers carry higher relative VO
                   <sub>2max</sub>; heavier rouleurs require larger absolute VO<sub>2max</sub> and
                   stroke volume to push higher absolute watts on the flat.
                 </p>
