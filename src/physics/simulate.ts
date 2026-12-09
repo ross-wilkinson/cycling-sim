@@ -1,3 +1,4 @@
+import { airDensityAt } from './constants';
 import { crankPower, mechanicalPowerOutput, powerComponents } from './power';
 import { solveGroundVelocity } from './solver';
 import type { EnvironmentParams, PowerComponents, RiderConfig, RiderPhysicalParams, RiderPhysiologyParams } from './types';
@@ -82,6 +83,11 @@ export interface RouteSimulationResult {
   };
 }
 
+export interface SimulateOptions {
+  /** When true, overrides each segment's airDensityKgM3 using ISA airDensityAt(midpointElevationM). Default false. */
+  altitudeAdjustedAirDensity?: boolean;
+}
+
 /**
  * Head-to-head simulation over a shared route (see parsers/manualRoute.ts
  * for how a manual slope%/distance becomes exactly this same shape): both
@@ -91,7 +97,13 @@ export interface RouteSimulationResult {
  * comes from the rider's own configured RiderConfig.conditions, which stays
  * independent per rider by design.
  */
-export function simulateRoute(rider1: RiderConfig, rider2: RiderConfig, route: Route): RouteSimulationResult {
+export function simulateRoute(
+  rider1: RiderConfig,
+  rider2: RiderConfig,
+  route: Route,
+  options?: SimulateOptions,
+): RouteSimulationResult {
+  const useAltitudeAir = options?.altitudeAdjustedAirDensity === true;
   const physical1 = toRiderPhysicalParams(rider1);
   const physiology1 = toRiderPhysiologyParams(rider1);
   const targetPower1 = mechanicalPowerOutput(physiology1, physical1);
@@ -105,9 +117,22 @@ export function simulateRoute(rider1: RiderConfig, rider2: RiderConfig, route: R
   let cumulativeTime1 = 0;
   let cumulativeTime2 = 0;
 
-  const points: RoutePointResult[] = route.points.map((point) => {
-    const env1: EnvironmentParams = { ...rider1.conditions, slopePct: point.gradientPct };
-    const env2: EnvironmentParams = { ...rider2.conditions, slopePct: point.gradientPct };
+  const points: RoutePointResult[] = route.points.map((point, index) => {
+    const prev = index > 0 ? route.points[index - 1]! : point;
+    const segmentAirDensity = useAltitudeAir
+      ? airDensityAt((prev.elevationM + point.elevationM) / 2)
+      : undefined;
+
+    const env1: EnvironmentParams = {
+      ...rider1.conditions,
+      ...(segmentAirDensity !== undefined ? { airDensityKgM3: segmentAirDensity } : {}),
+      slopePct: point.gradientPct,
+    };
+    const env2: EnvironmentParams = {
+      ...rider2.conditions,
+      ...(segmentAirDensity !== undefined ? { airDensityKgM3: segmentAirDensity } : {}),
+      slopePct: point.gradientPct,
+    };
 
     const solve1 = solveGroundVelocity(targetPower1, env1, physical1);
     const solve2 = solveGroundVelocity(targetPower2, env2, physical2);

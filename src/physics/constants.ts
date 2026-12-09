@@ -22,3 +22,12 @@ export const DEFAULT_TOLERANCE_MS = 1e-5;
 
 /** Safety cap on bisection iterations; 60 iterations over [0,40] resolves to ~40/2^60 m/s, far finer than the tolerance above. */
 export const DEFAULT_MAX_ITERATIONS = 60;
+
+/**
+ * Air density at altitude: the International Standard Atmosphere's pressure
+ * and temperature lapse, scaled to 1.2 kg/m^3 at sea level, the value the
+ * stylized flat stage uses for a warm July day.
+ */
+export function airDensityAt(elevationM: number): number {
+  return 1.2 * Math.max(0.05, 1 - (0.0065 * elevationM) / 288.15) ** 4.2559;
+}

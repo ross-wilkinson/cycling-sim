@@ -14,7 +14,7 @@ export function NumberField({ label, value, onChange, step = 1 }: NumberFieldPro
         value={value}
         step={step}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="rounded-md border border-border bg-bg px-2 py-1 text-fg outline-none transition-colors focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40"
+        className="w-full min-w-0 rounded-md border border-border bg-bg px-2 py-1 text-fg tabular-nums outline-none transition-colors focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40"
       />
     </label>
   );

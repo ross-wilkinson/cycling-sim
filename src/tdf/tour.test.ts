@@ -3,7 +3,20 @@ import { mechanicalPowerOutput } from '../physics/power';
 import { toRiderPhysicalParams } from '../physics/simulate';
 import { solveGroundVelocity } from '../physics/solver';
 import { DEFAULT_ARCHETYPE_SETTINGS, toRiderConfig } from './archetypeModel';
-import { DESCENT_CAP_MS, TOUR_YEARS, airDensityAt, climbCategory, findClimbs, loadTourYear, speedTable, stageRoute, stageTerrain, stageTimeS } from './tour';
+import {
+  DESCENT_CAP_MS,
+  TOUR_YEARS,
+  airDensityAt,
+  climbCategory,
+  climbRoute,
+  extractYearClimbs,
+  findClimbs,
+  loadTourYear,
+  speedTable,
+  stageRoute,
+  stageTerrain,
+  stageTimeS,
+} from './tour';
 
 const rider = {
   name: 'Climber' as const,
@@ -96,5 +109,32 @@ describe('findClimbs', () => {
 
   it('uses Strava gain thresholds: 80, 160, 320, 640 and 800 m', () => {
     expect([79, 81, 161, 321, 641, 801].map(climbCategory)).toEqual([null, '4', '3', '2', '1', 'HC']);
+  });
+
+  it('climbRoute rebases distance to 0 km and preserves length and elevation gain', async () => {
+    const { stages } = await loadTourYear(2025);
+    const stage14 = stages[13]!;
+    const climbs = findClimbs(stage14);
+    const tourmalet = climbs[0]!;
+    const route = climbRoute(stage14, tourmalet);
+
+    expect(route.points[0]!.cumulativeDistanceM).toBe(0);
+    expect(route.totalDistanceM / 1000).toBeCloseTo(tourmalet.lengthKm, 1);
+    const firstElev = route.points[0]!.elevationSmoothedM;
+    const lastElev = route.points.at(-1)!.elevationSmoothedM;
+    expect(Math.abs(lastElev - firstElev - tourmalet.gainM)).toBeLessThan(35);
+  });
+
+  it('extractYearClimbs extracts valid HC and Cat 1-3 climbs across 2022-2027', async () => {
+    for (const year of TOUR_YEARS) {
+      const { stages } = await loadTourYear(year);
+      const entries = extractYearClimbs(stages, year);
+      expect(entries.length).toBeGreaterThan(10);
+      for (const entry of entries) {
+        expect(['HC', '1', '2', '3']).toContain(entry.climb.category);
+        expect(entry.lengthKm).toBeGreaterThan(0);
+        expect(entry.gainM).toBeGreaterThan(160);
+      }
+    }
   });
 });

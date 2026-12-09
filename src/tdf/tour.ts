@@ -1,10 +1,13 @@
 import { smoothElevation } from '../parsers/routeProcessing';
 import type { Route, RoutePoint } from '../parsers/types';
+import { airDensityAt } from '../physics/constants';
 import { mechanicalPowerOutput } from '../physics/power';
 import { toRiderPhysicalParams } from '../physics/simulate';
 import { solveGroundVelocity } from '../physics/solver';
 import type { RiderConfig } from '../physics/types';
 import type { TourRiders } from './tourResults';
+
+export { airDensityAt };
 
 /**
  * Real Tour de France stages, 2022-2027. Each profile is the stage's GPX file
@@ -57,15 +60,6 @@ export async function loadTourYear(year: TourYearId): Promise<TourYear> {
 /** Time trials are ridden alone; every other stage is a road stage. */
 export function isTimeTrial(stage: TourStage): boolean {
   return /ITT|TTT/i.test(stage.type);
-}
-
-/**
- * Air density at altitude: the International Standard Atmosphere's pressure
- * and temperature lapse, scaled to 1.2 kg/m^3 at sea level, the value the
- * stylized flat stage uses for a warm July day.
- */
-export function airDensityAt(elevationM: number): number {
-  return 1.2 * (1 - (0.0065 * elevationM) / 288.15) ** 4.2559;
 }
 
 /** Same clamp and smoothing window as uploaded GPX files (routeProcessing.ts). */
@@ -302,4 +296,82 @@ export function findClimbs(stage: TourStage): Climb[] {
     });
   }
   return climbs;
+}
+
+export interface StageClimbEntry {
+  id: string;
+  year?: TourYearId;
+  stageNumber: number;
+  stageName: string;
+  climb: Climb;
+  lengthKm: number;
+  gainM: number;
+  averageGradientPct: number;
+  summitElevationM: number;
+  label: string;
+}
+
+const CLIMB_SORT_RANK: Record<ClimbCategory, number> = { HC: 0, '1': 1, '2': 2, '3': 3, '4': 4 };
+
+/**
+ * Slices one categorized climb out of a TourStage into a standalone Route
+ * starting at distanceKm = 0, preserving real elevationM and smoothed gradients.
+ */
+export function climbRoute(stage: TourStage, climb: Climb): Route {
+  const startIdx = Math.max(0, Math.floor((climb.startKm * 1000) / stage.stepM + 1e-6));
+  const rawEndIdx = Math.min(
+    stage.elevationM.length - 1,
+    Math.ceil((climb.summitKm * 1000) / stage.stepM - 1e-6),
+  );
+  const endIdx = Math.max(startIdx + 1, rawEndIdx);
+  const sliced = stage.elevationM.slice(startIdx, Math.min(stage.elevationM.length, endIdx + 1));
+  const smoothed = smoothElevation(sliced, SMOOTHING_WINDOW);
+  const points: RoutePoint[] = smoothed.map((elevation, i) => {
+    const step = i === 0 ? 0 : stage.stepM;
+    const rise = i === 0 ? 0 : elevation - smoothed[i - 1]!;
+    const gradientPct =
+      step > 0 ? Math.max(-GRADIENT_CLAMP_PCT, Math.min(GRADIENT_CLAMP_PCT, (rise / step) * 100)) : 0;
+    return {
+      lat: null,
+      lon: null,
+      elevationM: sliced[i]!,
+      elevationSmoothedM: elevation,
+      distanceStepM: step,
+      cumulativeDistanceM: i * stage.stepM,
+      gradientPct,
+    };
+  });
+  return { points, totalDistanceM: Math.max(0, (points.length - 1) * stage.stepM), sourceFormat: 'gpx', hasGps: false };
+}
+
+/**
+ * Extracts all HC, Cat 1, Cat 2, and Cat 3 climbs across a year's stages,
+ * sorted by category difficulty (HC -> 1 -> 2 -> 3) then elevation gain descending.
+ */
+export function extractYearClimbs(stages: TourStage[], year?: TourYearId): StageClimbEntry[] {
+  const entries: StageClimbEntry[] = [];
+  for (const stage of stages) {
+    const climbs = findClimbs(stage).filter((c) => c.category !== '4');
+    climbs.forEach((climb, idx) => {
+      const catLabel = climb.category === 'HC' ? 'HC' : `Cat ${climb.category}`;
+      const prefix = year !== undefined ? `${year}-` : '';
+      entries.push({
+        id: `${prefix}s${stage.stage}-c${idx + 1}`,
+        ...(year !== undefined ? { year } : {}),
+        stageNumber: stage.stage,
+        stageName: stage.route,
+        climb,
+        lengthKm: climb.lengthKm,
+        gainM: climb.gainM,
+        averageGradientPct: climb.averageGradientPct,
+        summitElevationM: climb.summitElevationM,
+        label: `Stage ${stage.stage} · ${catLabel} · ${climb.lengthKm.toFixed(1)} km @ ${climb.averageGradientPct.toFixed(1)}% (${Math.round(climb.gainM).toLocaleString('en-US')} m gain)`,
+      });
+    });
+  }
+  return entries.sort((a, b) => {
+    const rankDiff = CLIMB_SORT_RANK[a.climb.category] - CLIMB_SORT_RANK[b.climb.category];
+    if (rankDiff !== 0) return rankDiff;
+    return b.gainM - a.gainM;
+  });
 }

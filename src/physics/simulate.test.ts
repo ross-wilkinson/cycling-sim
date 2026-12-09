@@ -192,4 +192,29 @@ describe('simulateRoute — multi-point uploaded route', () => {
     expect(result.rider2.finishTimeS).toBe(0);
     expect(result.winner).toBe('tie');
   });
+
+  it('produces lower aero drag and faster speed at high altitude when altitudeAdjustedAirDensity is true while leaving default unchanged', () => {
+    const highRoute: Route = {
+      points: [
+        { lat: null, lon: null, elevationM: 2200, elevationSmoothedM: 2200, distanceStepM: 0, cumulativeDistanceM: 0, gradientPct: 0 },
+        { lat: null, lon: null, elevationM: 2225, elevationSmoothedM: 2225, distanceStepM: 500, cumulativeDistanceM: 500, gradientPct: 5 },
+        { lat: null, lon: null, elevationM: 2250, elevationSmoothedM: 2250, distanceStepM: 500, cumulativeDistanceM: 1000, gradientPct: 5 },
+      ],
+      totalDistanceM: 1000,
+      sourceFormat: 'gpx',
+      hasGps: false,
+    };
+    const r1 = cloneRider({ conditions: { ...defaultRiderConfig.conditions, airDensityKgM3: 1.2 } });
+    const r2 = cloneRider({ conditions: { ...defaultRiderConfig.conditions, airDensityKgM3: 1.2 } });
+
+    const defaultRes = simulateRoute(r1, r2, highRoute);
+    const explicitFalseRes = simulateRoute(r1, r2, highRoute, { altitudeAdjustedAirDensity: false });
+    expect(defaultRes).toEqual(explicitFalseRes);
+
+    const isaRes = simulateRoute(r1, r2, highRoute, { altitudeAdjustedAirDensity: true });
+    expect(isaRes.rider1.finishTimeS).toBeLessThan(defaultRes.rider1.finishTimeS);
+    expect(isaRes.points[1]!.rider1.powerComponents.aeroW).toBeLessThan(
+      defaultRes.points[1]!.rider1.powerComponents.aeroW,
+    );
+  });
 });
