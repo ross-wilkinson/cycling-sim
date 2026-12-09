@@ -283,7 +283,7 @@ export function AboutPage() {
               >
                 <Logo />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="block text-sm font-semibold text-fg transition-colors group-hover:text-accent">
+                  <span className="block text-sm font-semibold text-fg transition-colors group-hover:text-accent-ink">
                     {name}
                   </span>
                   <span className="mt-1 block text-xs leading-relaxed text-fg-muted">{desc}</span>

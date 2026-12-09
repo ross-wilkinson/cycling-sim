@@ -746,7 +746,7 @@ function BreakawayVerdictStrip({
     : null;
   const passed = breakaway !== null;
   const badgeClass = passed
-    ? 'border-accent/40 bg-accent/15 text-accent'
+    ? 'border-accent/40 bg-accent/15 text-accent-ink'
     : 'border-border bg-surface text-fg-subtle';
   const badgeText = passed ? 'Pass' : 'No break';
 
@@ -1027,7 +1027,7 @@ export function TourModePage() {
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
       <header className="max-w-3xl">
-        <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-accent">
+        <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-accent-ink">
           Tour de France &middot; 2022–2027 &middot; 126 Stages
         </p>
         <h1 className="mb-2.5 text-3xl font-bold tracking-[-0.025em] text-fg sm:text-[40px] sm:leading-[1.08]">
@@ -1122,7 +1122,7 @@ export function TourModePage() {
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="text-fg-muted">Breakaway strictness</span>
                     {!activePreset && (
-                      <span className="font-semibold text-accent">Custom</span>
+                      <span className="font-semibold text-accent-ink">Custom</span>
                     )}
                   </div>
                   <div
@@ -1355,7 +1355,7 @@ export function TourModePage() {
                 >
                   <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <p className="text-[11px] font-bold uppercase tracking-[0.07em] text-accent">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.07em] text-accent-ink">
                         Stage {selectedStage.stage} of {stageCount} &middot; {selectedStage.type}
                         {updating && (
                           <span className="ml-2 font-normal normal-case tracking-normal text-fg-subtle">
@@ -1750,7 +1750,7 @@ export function TourModePage() {
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.07em] text-accent">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.07em] text-accent-ink">
                       Metabolic &amp; Cardiovascular Implication &middot; Fick&rsquo;s Principle
                     </p>
                     <h2 id="vo2-fick-heading" className="mt-1 text-lg font-semibold text-fg">
@@ -1864,7 +1864,7 @@ export function TourModePage() {
                             {Math.round(row.mechanicalPowerW)} W{' '}
                             <span className="text-fg-muted">({row.powerWkg.toFixed(2)} W/kg)</span>
                           </td>
-                          <td className="px-3 py-2.5 font-semibold text-accent">
+                          <td className="px-3 py-2.5 font-semibold text-accent-ink">
                             {row.vo2maxRelativeMlKgMin.toFixed(1)} mL/kg/min
                           </td>
                           <td className="px-3 py-2.5">{row.vo2maxAbsoluteLMin.toFixed(2)} L/min</td>
