@@ -6,11 +6,10 @@
 export const ENERGY_PER_LITER_O2 = 348.67;
 
 /**
- * Fraction of VO2max assumed sustainable for a maximal ~35–40 min summit climb
- * (such as the Alpe d'Huez default preset), used in the head-to-head Simulator
- * to back out estimated VO2max from sustained relative VO2. Tour Mode's Fick
- * estimates default to 0.85 (adjustable 0.80–0.90) for 40–60 min decisive
- * climbs/TTs (Joyner & Coyle 2008; Lucia et al. 2001, 2003; Mujika & Padilla 2001).
+ * Fallback fraction of VO2max when not explicitly supplied by UI controls;
+ * both Simulator and Tour Mode Fick estimates default to 0.85 (adjustable
+ * 0.80–0.90) for 40–60 min decisive climbs/TTs (Joyner & Coyle 2008;
+ * Lucia et al. 2001, 2003; Mujika & Padilla 2001).
  */
 export const DEFAULT_VO2MAX_INTENSITY_FRACTION = 0.9;
 

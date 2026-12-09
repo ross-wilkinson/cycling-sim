@@ -95,4 +95,63 @@ describe('SimulationResults', () => {
       ticks: [0, 50, 100, 150],
     });
   });
+
+  it('keeps Rider 1 and Rider 2 VO2max identical across KPI cards, ComparisonTable, and Fick card initially and on fVO2max change', () => {
+    const rider1 = defaultRiderConfig(); // 1620 W metabolic, 57 kg -> 95.9 mL/kg/min, 5.47 L/min at 85%
+    const rider2 = {
+      ...defaultRiderConfig(),
+      physiology: { ...defaultRiderConfig().physiology, metabolicPowerW: 1450, riderMassKg: 65 },
+    };
+    const route = buildManualRoute(8.1, 13.8);
+    const result = simulateRoute(rider1, rider2, route);
+
+    render(<SimulationResults rider1={rider1} rider2={rider2} route={route} result={result} />);
+
+    const assertVo2Synced = (
+      r1Rel: string,
+      r1Abs: string,
+      r2Rel: string,
+      r2Abs: string,
+    ) => {
+      // 1. KPI Cards
+      const r1KpiCard = screen.getByText('Rider 1 VO2max').closest('div')!.parentElement!;
+      const r2KpiCard = screen.getByText('Rider 2 VO2max').closest('div')!.parentElement!;
+      expect(within(r1KpiCard).getByText(`${r1Rel} mL/kg/min`)).toBeInTheDocument();
+      expect(within(r1KpiCard).getByText(new RegExp(`^${r1Abs} L/min absolute`))).toBeInTheDocument();
+      expect(within(r2KpiCard).getByText(`${r2Rel} mL/kg/min`)).toBeInTheDocument();
+      expect(within(r2KpiCard).getByText(new RegExp(`^${r2Abs} L/min absolute`))).toBeInTheDocument();
+
+      // 2. Fick Card
+      const fickSection = screen
+        .getByRole('heading', { name: /implied vo2max & peak cardiac output/i })
+        .closest('section')!;
+      const fickRows = within(fickSection).getAllByRole('row').slice(1);
+      expect(within(fickRows[0]!).getByText(`${r1Rel} mL/kg/min`)).toBeInTheDocument();
+      expect(within(fickRows[0]!).getByText(`${r1Abs} L/min`)).toBeInTheDocument();
+      expect(within(fickRows[1]!).getByText(`${r2Rel} mL/kg/min`)).toBeInTheDocument();
+      expect(within(fickRows[1]!).getByText(`${r2Abs} L/min`)).toBeInTheDocument();
+
+      // 3. Comparison Table
+      const relRow = screen.getByText('Estimated VO2max, relative (mL/kg/min)').closest('tr')!;
+      const absRow = screen.getByText('Estimated VO2max, absolute (L/min)').closest('tr')!;
+      const relCells = within(relRow).getAllByRole('cell');
+      const absCells = within(absRow).getAllByRole('cell');
+      expect(relCells[1]).toHaveTextContent(r1Rel);
+      expect(relCells[2]).toHaveTextContent(r2Rel);
+      expect(absCells[1]).toHaveTextContent(r1Abs);
+      expect(absCells[2]).toHaveTextContent(r2Abs);
+    };
+
+    // Initial render at 85% fVO2max:
+    assertVo2Synced('95.9', '5.47', '75.3', '4.89');
+
+    // Change fVO2max slider to 90%:
+    const slider = screen.getByLabelText(/sustained fvo2max/i);
+    fireEvent.change(slider, { target: { value: '90' } });
+    assertVo2Synced('90.6', '5.16', '71.1', '4.62');
+
+    // Change fVO2max slider to 80%:
+    fireEvent.change(slider, { target: { value: '80' } });
+    assertVo2Synced('101.9', '5.81', '80.0', '5.20');
+  });
 });

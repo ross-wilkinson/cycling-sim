@@ -11,8 +11,8 @@ export const CHART_COLORS = {
   tooltipFg: 'var(--chart-tooltip-fg)',
   crosshair: 'var(--chart-crosshair)',
 
-  rider1: '#1b9e77',
-  rider2: '#d95f02',
+  rider1: 'var(--color-rider1)',
+  rider2: 'var(--color-rider2)',
 
   // Fixed categorical palette for the power-component breakdown charts.
   aero: '#38bdf8',

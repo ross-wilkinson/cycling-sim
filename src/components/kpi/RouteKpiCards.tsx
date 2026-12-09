@@ -1,4 +1,5 @@
 import type { RouteSimulationResult } from '../../physics/simulate';
+import type { VO2Profile } from '../../physics/vo2';
 
 function formatDuration(totalSeconds: number): string {
   if (!Number.isFinite(totalSeconds)) return '—';
@@ -37,6 +38,9 @@ interface RouteKpiCardsProps {
   rider2MassKg?: number;
   rider1Name?: string;
   rider2Name?: string;
+  rider1Vo2?: VO2Profile;
+  rider2Vo2?: VO2Profile;
+  vo2FractionPct?: number;
 }
 
 /**
@@ -49,10 +53,16 @@ export function RouteKpiCards({
   rider2MassKg,
   rider1Name,
   rider2Name,
+  rider1Vo2,
+  rider2Vo2,
+  vo2FractionPct,
 }: RouteKpiCardsProps) {
   const winnerLabel =
     result.winner === 'tie' ? 'Tie' : result.winner === 'rider1' ? 'Rider 1' : 'Rider 2';
   const winnerAccent = result.winner === 'rider2' ? 'text-rider2' : 'text-rider1';
+  const r1Vo2 = rider1Vo2 ?? result.rider1.vo2;
+  const r2Vo2 = rider2Vo2 ?? result.rider2.vo2;
+  const fracLabel = vo2FractionPct !== undefined ? ` · at ${vo2FractionPct}% fVO2max` : '';
 
   const r1Wkg =
     rider1MassKg && rider1MassKg > 0
@@ -92,14 +102,14 @@ export function RouteKpiCards({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <KpiCard
           label="Rider 1 VO2max"
-          value={`${result.rider1.vo2.vo2maxRelativeMlKgMin.toFixed(1)} mL/kg/min`}
-          sub={`${result.rider1.vo2.vo2maxAbsoluteLMin.toFixed(2)} L/min absolute`}
+          value={`${r1Vo2.vo2maxRelativeMlKgMin.toFixed(1)} mL/kg/min`}
+          sub={`${r1Vo2.vo2maxAbsoluteLMin.toFixed(2)} L/min absolute${fracLabel}`}
           accentClassName="text-rider1"
         />
         <KpiCard
           label="Rider 2 VO2max"
-          value={`${result.rider2.vo2.vo2maxRelativeMlKgMin.toFixed(1)} mL/kg/min`}
-          sub={`${result.rider2.vo2.vo2maxAbsoluteLMin.toFixed(2)} L/min absolute`}
+          value={`${r2Vo2.vo2maxRelativeMlKgMin.toFixed(1)} mL/kg/min`}
+          sub={`${r2Vo2.vo2maxAbsoluteLMin.toFixed(2)} L/min absolute${fracLabel}`}
           accentClassName="text-rider2"
         />
       </div>

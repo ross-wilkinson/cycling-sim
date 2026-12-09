@@ -61,47 +61,50 @@ export function SimulationResults({
     [rider1, rider2, route, altitudeAdjustedAirDensity],
   );
 
-  const fickRiders = useMemo(() => {
+  const [fick1, fick2, fickRiders] = useMemo(() => {
     const frac = vo2FractionPct / 100;
-    const r1Fick = computeFickCardioEstimate(
-      result.rider1.mechanicalPowerOutputW,
-      rider1.physiology.riderMassKg,
-      {
-        ...DEFAULT_FICK_ASSUMPTIONS,
-        grossEfficiency: rider1.physiology.grossEfficiency,
-        drivetrainEfficiency: rider1.aero.drivetrainEfficiencyPct / 100,
-        fractionalUtilization: frac,
-      },
-    );
-    const r2Fick = computeFickCardioEstimate(
-      result.rider2.mechanicalPowerOutputW,
-      rider2.physiology.riderMassKg,
-      {
-        ...DEFAULT_FICK_ASSUMPTIONS,
-        grossEfficiency: rider2.physiology.grossEfficiency,
-        drivetrainEfficiency: rider2.aero.drivetrainEfficiencyPct / 100,
-        fractionalUtilization: frac,
-      },
-    );
+    const r1Drivetrain = rider1.aero.drivetrainEfficiencyPct / 100;
+    const r2Drivetrain = rider2.aero.drivetrainEfficiencyPct / 100;
+    const r1MechW =
+      rider1.physiology.metabolicPowerW * rider1.physiology.grossEfficiency * r1Drivetrain;
+    const r2MechW =
+      rider2.physiology.metabolicPowerW * rider2.physiology.grossEfficiency * r2Drivetrain;
+
+    const est1 = computeFickCardioEstimate(r1MechW, rider1.physiology.riderMassKg, {
+      ...DEFAULT_FICK_ASSUMPTIONS,
+      grossEfficiency: rider1.physiology.grossEfficiency,
+      drivetrainEfficiency: r1Drivetrain,
+      fractionalUtilization: frac,
+    });
+    const est2 = computeFickCardioEstimate(r2MechW, rider2.physiology.riderMassKg, {
+      ...DEFAULT_FICK_ASSUMPTIONS,
+      grossEfficiency: rider2.physiology.grossEfficiency,
+      drivetrainEfficiency: r2Drivetrain,
+      fractionalUtilization: frac,
+    });
     return [
-      {
-        key: 'rider1',
-        label: rider1Name ? `Rider 1 · ${rider1Name}` : 'Rider 1',
-        accentClass: 'text-rider1',
-        massKg: rider1.physiology.riderMassKg,
-        gePct: rider1.physiology.grossEfficiency * 100,
-        ...r1Fick,
-      },
-      {
-        key: 'rider2',
-        label: rider2Name ? `Rider 2 · ${rider2Name}` : 'Rider 2',
-        accentClass: 'text-rider2',
-        massKg: rider2.physiology.riderMassKg,
-        gePct: rider2.physiology.grossEfficiency * 100,
-        ...r2Fick,
-      },
-    ];
-  }, [rider1, rider2, result, vo2FractionPct, rider1Name, rider2Name]);
+      est1,
+      est2,
+      [
+        {
+          key: 'rider1',
+          label: rider1Name ? `Rider 1 · ${rider1Name}` : 'Rider 1',
+          accentClass: 'text-rider1',
+          massKg: rider1.physiology.riderMassKg,
+          gePct: rider1.physiology.grossEfficiency * 100,
+          ...est1,
+        },
+        {
+          key: 'rider2',
+          label: rider2Name ? `Rider 2 · ${rider2Name}` : 'Rider 2',
+          accentClass: 'text-rider2',
+          massKg: rider2.physiology.riderMassKg,
+          gePct: rider2.physiology.grossEfficiency * 100,
+          ...est2,
+        },
+      ],
+    ] as const;
+  }, [rider1, rider2, vo2FractionPct, rider1Name, rider2Name]);
 
   const trailingLabel =
     equivalence.trailingRider === 'rider1'
@@ -121,6 +124,9 @@ export function SimulationResults({
         rider2MassKg={rider2.physiology.riderMassKg}
         rider1Name={rider1Name}
         rider2Name={rider2Name}
+        rider1Vo2={fick1}
+        rider2Vo2={fick2}
+        vo2FractionPct={vo2FractionPct}
       />
 
       {/* 2. Break-Even Equivalence Strip ("What It Takes to Tie") */}
@@ -380,6 +386,8 @@ export function SimulationResults({
         rider2Label={rider2Name ? `Rider 2 (${rider2Name})` : 'Rider 2'}
         rider1MassKg={rider1.physiology.riderMassKg}
         rider2MassKg={rider2.physiology.riderMassKg}
+        rider1Vo2={fick1}
+        rider2Vo2={fick2}
       />
     </div>
   );

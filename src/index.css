@@ -17,8 +17,8 @@
  * Apple Maps Alpine Sports HIG design tokens for Tour de France Simulator:
  * adaptive Light (#f5f5f7 / #ffffff / #eab308 Tour Gold with #111111 ink) and
  * Obsidian Dark (#000000 / #161617 / #eab308 Tour Yellow with #0b0b0c ink) via
- * light-dark(), paired with ColorBrewer's colorblind-safe green/orange for
- * Rider 1 / Rider 2.
+ * light-dark(), paired with Apple Cobalt/Sky Blue for Rider 1 and Apple
+ * Violet/Purple for Rider 2 (reserving green/red for good/bad indicators).
  */
 @theme {
   --color-bg: light-dark(#f5f5f7, #000000);
@@ -37,8 +37,8 @@
   --color-on-accent: light-dark(#111111, #0b0b0c);
   --color-accent-ink: light-dark(#8a6100, #facc15);
 
-  --color-rider1: #1b9e77;
-  --color-rider2: #d95f02;
+  --color-rider1: light-dark(#0071e3, #38bdf8);
+  --color-rider2: light-dark(#7c3aed, #c084fc);
 
   --color-danger: light-dark(#c42b1c, #ff6961);
 

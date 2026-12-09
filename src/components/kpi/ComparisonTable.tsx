@@ -1,4 +1,5 @@
 import type { RouteSimulationResult } from '../../physics/simulate';
+import type { VO2Profile } from '../../physics/vo2';
 
 function formatDuration(totalSeconds: number): string {
   if (!Number.isFinite(totalSeconds)) return '—';
@@ -14,6 +15,8 @@ interface ComparisonTableProps {
   rider2Label: string;
   rider1MassKg?: number;
   rider2MassKg?: number;
+  rider1Vo2?: VO2Profile;
+  rider2Vo2?: VO2Profile;
 }
 
 /**
@@ -25,7 +28,11 @@ export function ComparisonTable({
   rider2Label,
   rider1MassKg,
   rider2MassKg,
+  rider1Vo2,
+  rider2Vo2,
 }: ComparisonTableProps) {
+  const r1Vo2 = rider1Vo2 ?? result.rider1.vo2;
+  const r2Vo2 = rider2Vo2 ?? result.rider2.vo2;
   const r1Wkg =
     rider1MassKg && rider1MassKg > 0
       ? result.rider1.mechanicalPowerOutputW / rider1MassKg
@@ -61,18 +68,18 @@ export function ComparisonTable({
     ['Mechanical Work (kJ)', `${Math.round(r1WorkKj).toLocaleString('en-US')} kJ`, `${Math.round(r2WorkKj).toLocaleString('en-US')} kJ`],
     [
       'Sustained Rel. VO2 (mL/kg/min)',
-      result.rider1.vo2.relativeVO2MlKgMin.toFixed(1),
-      result.rider2.vo2.relativeVO2MlKgMin.toFixed(1),
+      r1Vo2.relativeVO2MlKgMin.toFixed(1),
+      r2Vo2.relativeVO2MlKgMin.toFixed(1),
     ],
     [
       'Estimated VO2max, relative (mL/kg/min)',
-      result.rider1.vo2.vo2maxRelativeMlKgMin.toFixed(1),
-      result.rider2.vo2.vo2maxRelativeMlKgMin.toFixed(1),
+      r1Vo2.vo2maxRelativeMlKgMin.toFixed(1),
+      r2Vo2.vo2maxRelativeMlKgMin.toFixed(1),
     ],
     [
       'Estimated VO2max, absolute (L/min)',
-      result.rider1.vo2.vo2maxAbsoluteLMin.toFixed(2),
-      result.rider2.vo2.vo2maxAbsoluteLMin.toFixed(2),
+      r1Vo2.vo2maxAbsoluteLMin.toFixed(2),
+      r2Vo2.vo2maxAbsoluteLMin.toFixed(2),
     ],
     [
       'Finishing Time',
