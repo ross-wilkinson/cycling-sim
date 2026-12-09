@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { CourseProvider } from '../context/courseContext';
-import { TourModePage } from './TourModePage';
+import { TourModePage, elevationAxisBounds } from './TourModePage';
 
 function renderPage() {
   return render(
@@ -287,5 +287,76 @@ describe('TourModePage', () => {
     expect(
       within(verdict).getByText(/breaks lose too much lead on climbs or get caught/i),
     ).toBeInTheDocument();
+  }, 30000);
+
+  it('updates the Breakaways header KPI tile immediately when custom Fine-tune rules sliders change', async () => {
+    renderPage();
+    await stageSection('2027');
+
+    const summary = screen.getByLabelText('Tour summary');
+    expect(within(summary).getByText('Fastest on Most Stages')).toBeInTheDocument();
+    expect(within(summary).getByText(/in the bunch/i)).toBeInTheDocument();
+
+    const breakawayTileText = () => summary.textContent ?? '';
+    const initialMatch = breakawayTileText().match(/(\d+) of 21 pay/);
+    expect(initialMatch).not.toBeNull();
+    const initialCount = Number(initialMatch![1]);
+    expect(initialCount).toBeGreaterThan(0);
+
+    // Open Fine-tune rules and raise minimum gain per km to 1.00 s/km.
+    const details = screen.getByText(/fine-tune rules/i).closest('details')!;
+    fireEvent.click(within(details).getByText(/fine-tune rules/i));
+    fireEvent.change(screen.getByLabelText(/minimum gain per km solo/i), {
+      target: { value: '1' },
+    });
+
+    await expect
+      .poll(() => {
+        const m = (summary.textContent ?? '').match(/(\d+) of 21 pay/);
+        return m ? Number(m[1]) : -1;
+      })
+      .toBeLessThan(initialCount);
+
+    // Lower thresholds to 0% / 0.00 s/km and verify the count increases above initialCount.
+    fireEvent.change(screen.getByLabelText(/peak lead kept to the finish/i), {
+      target: { value: '0' },
+    });
+    fireEvent.change(screen.getByLabelText(/minimum gain per km solo/i), {
+      target: { value: '0' },
+    });
+    await expect
+      .poll(() => {
+        const m = (summary.textContent ?? '').match(/(\d+) of 21 pay/);
+        return m ? Number(m[1]) : -1;
+      })
+      .toBeGreaterThanOrEqual(initialCount);
+  }, 30000);
+
+  it('clamps near-sea-level stage elevations to 0 m and keeps Next button from wrapping', async () => {
+    expect(elevationAxisBounds([-2, 0, 161])).toEqual({
+      clampBelowZero: true,
+      domain: [0, 200],
+      ticks: [0, 50, 100, 150, 200],
+    });
+    expect(elevationAxisBounds([1, 11])).toEqual({
+      clampBelowZero: true,
+      domain: [0, 50],
+      ticks: [0, 25, 50],
+    });
+    expect(elevationAxisBounds([-52, 77])).toEqual({
+      clampBelowZero: false,
+      domain: [-100, 100],
+      ticks: [-100, -50, 0, 50, 100],
+    });
+
+    renderPage();
+    await stageSection('2027');
+    const prevBtn = screen.getByRole('button', { name: /previous stage/i });
+    const nextBtn = screen.getByRole('button', { name: /next stage/i });
+    expect(prevBtn.parentElement?.className).toContain('flex-nowrap');
+    expect(prevBtn.className).toContain('shrink-0');
+    expect(prevBtn.className).toContain('whitespace-nowrap');
+    expect(nextBtn.className).toContain('shrink-0');
+    expect(nextBtn.className).toContain('whitespace-nowrap');
   }, 30000);
 });

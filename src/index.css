@@ -1,37 +1,66 @@
 @import 'tailwindcss';
 
+/* `dark:` applies for an explicit dark choice AND for "follow system" when the
+   OS is dark — unlike Tailwind's default, which only follows the OS. */
+@custom-variant dark {
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme='light']), :root:not([data-theme='light']) *) {
+      @slot;
+    }
+  }
+}
+
 /*
  * Apple Maps Alpine Sports HIG design tokens for Tour de France Simulator:
- * pure Apple dark obsidian neutral ramp paired with authentic Tour Yellow
- * (#eab308 / #facc15) as the interactive accent. Rider 1 / Rider 2 keep
- * ColorBrewer's colorblind-safe green/orange pairing so interactive controls
- * and rider data never compete visually.
+ * adaptive Light (#f5f5f7 / #ffffff / #b45309 Tour Gold) and Obsidian Dark
+ * (#000000 / #161617 / #eab308 Tour Yellow) via light-dark(), paired with
+ * ColorBrewer's colorblind-safe green/orange for Rider 1 / Rider 2.
  */
 @theme {
-  --color-bg: #000000;
-  --color-surface: #161617;
-  --color-surface-alt: #1c1c1e;
-  --color-surface-hover: #252528;
-  --color-border: #2c2c2e;
-  --color-border-strong: #3a3a3c;
+  --color-bg: light-dark(#f5f5f7, #000000);
+  --color-surface: light-dark(#ffffff, #161617);
+  --color-surface-alt: light-dark(#f2f2f7, #1c1c1e);
+  --color-surface-hover: light-dark(#e5e5ea, #252528);
+  --color-border: light-dark(rgba(0, 0, 0, 0.08), #2c2c2e);
+  --color-border-strong: light-dark(rgba(0, 0, 0, 0.16), #3a3a3c);
 
-  --color-fg: #f5f5f7;
-  --color-fg-muted: #a1a1a6;
-  --color-fg-subtle: #6e6e73;
+  --color-fg: light-dark(#1d1d1f, #f5f5f7);
+  --color-fg-muted: light-dark(#515154, #a1a1a6);
+  --color-fg-subtle: light-dark(#6e6e73, #8e8e93);
 
-  --color-accent: #eab308;
-  --color-accent-hover: #facc15;
-  --color-on-accent: #0b0b0c;
+  --color-accent: light-dark(#b45309, #eab308);
+  --color-accent-hover: light-dark(#92400e, #facc15);
+  --color-on-accent: light-dark(#ffffff, #0b0b0c);
 
   --color-rider1: #1b9e77;
   --color-rider2: #d95f02;
 
-  --color-danger: #ff6961;
+  --color-danger: light-dark(#c42b1c, #ff6961);
 
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', system-ui, sans-serif;
 }
 
-html {
+:root {
+  color-scheme: light dark;
+  --chart-grid: light-dark(rgba(0, 0, 0, 0.08), #2c2c2e);
+  --chart-axis: light-dark(#515154, #a1a1a6);
+  --chart-tooltip-bg: light-dark(#ffffff, #1c1c1e);
+  --chart-tooltip-border: light-dark(rgba(0, 0, 0, 0.14), #3a3a3c);
+  --chart-tooltip-fg: light-dark(#1d1d1f, #f5f5f7);
+  --chart-crosshair: light-dark(#1d1d1f, #f5f5f7);
+  --chart-time-gap: light-dark(#b45309, #facc15);
+  --chart-elevation-fill: light-dark(rgba(202, 138, 4, 0.18), rgba(234, 179, 8, 0.22));
+  --chart-elevation-stroke: light-dark(#ca8a04, #eab308);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
   color-scheme: dark;
 }
 

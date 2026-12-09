@@ -165,16 +165,31 @@ export function MethodologyPage() {
             </a>{' '}
             — source of the metabolic-power-to-VO2 conversion constant (348.67).
           </li>
-          <li className="rounded-md border border-dashed border-border p-3.5">
-            <strong className="text-fg">Fractional utilization of VO2max (the 90% assumption above) — needs review.</strong>{' '}
-            The source app used a fixed 90% intensity fraction to back out estimated VO2max from sustained relative
-            VO2, without citing a source. Candidate references for a ~35–40 minute effort like the Alpe d&apos;Huez
-            example: Péronnet, F., &amp; Thibault, G. (1989). Mathematical analysis of running performance and world
-            running records. <em>Journal of Applied Physiology, 67</em>(1), 453–465 — models fractional utilization
-            of VO2max as a function of event duration; and/or Coyle, E. F., et al. (1988). Determinants of endurance
-            in well-trained cyclists. <em>Journal of Applied Physiology, 64</em>(6), 2622–2630 — cycling-specific
-            %VO2max-at-threshold context. These are proposed, not verified — replace with whatever you intend to
-            stand behind before treating this figure as authoritative.
+          <li className="rounded-md border border-border bg-surface p-3.5">
+            <strong className="text-fg">
+              Fractional utilization of VO<sub>2max</sub> (80&ndash;90% for decisive climbs and TTs;
+              0.90 Simulator default, 0.85 Tour Mode Fick default).
+            </strong>{' '}
+            Elite road cyclists sustain roughly 80&ndash;85% of VO<sub>2max</sub> (range
+            ~80&ndash;88%, approaching ~90% on maximal ~35&ndash;40 min ascents such as Alpe
+            d&apos;Huez) during a decisive 40&ndash;60 minute climb or individual time trial. Over a
+            full 4&ndash;5 hour Tour stage, average intensity is much lower (~60&ndash;70% VO
+            <sub>2max</sub>); both Tour Mode&apos;s 5.5 W/kg reference power (85% default,
+            adjustable 80&ndash;90%) and the Simulator&apos;s 90% climb fraction represent decisive
+            climb/TT physiology rather than whole-stage averages. Literature basis: Joyner, M. J.,
+            &amp; Coyle, E. F. (2008). Endurance exercise performance: the physiology of champions.{' '}
+            <em>Journal of Physiology, 586</em>(1), 35&ndash;44; Lucia, A., Hoyos, J., &amp;
+            Chicharro, J. L. (2001). Physiology of professional road cycling.{' '}
+            <em>Sports Medicine, 31</em>(5), 325&ndash;337; Lucia, A., et al. (2003).{' '}
+            <em>Medicine &amp; Science in Sports &amp; Exercise, 35</em>(5), 872&ndash;879; Mujika,
+            I., &amp; Padilla, S. (2001).{' '}
+            <em>Medicine &amp; Science in Sports &amp; Exercise, 33</em>(3), 462&ndash;468;
+            Santalla, A., et al. (2012).{' '}
+            <em>International Journal of Sports Physiology and Performance, 7</em>(4), 319&ndash;326;
+            Coyle, E. F., et al. (1988).{' '}
+            <em>Journal of Applied Physiology, 64</em>(6), 2622&ndash;2630; and P&eacute;ronnet, F.,
+            &amp; Thibault, G. (1989).{' '}
+            <em>Journal of Applied Physiology, 67</em>(1), 453&ndash;465.
           </li>
         </ul>
       </section>

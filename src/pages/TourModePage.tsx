@@ -159,7 +159,7 @@ function RiderMarker(props: { cx?: number; cy?: number; payload?: MarkerPayload 
   const r = payload.selected ? 7 : 4.5;
   const common = {
     fill: payload.estimated ? 'none' : color,
-    stroke: payload.selected ? '#e8ebf1' : color,
+    stroke: payload.selected ? CHART_COLORS.tooltipFg : color,
     strokeWidth: payload.selected ? 2.5 : 1.5,
   };
   if (shape === 'square')
@@ -197,7 +197,7 @@ function RiderTooltip({
       style={{
         background: CHART_COLORS.tooltipBg,
         border: `1px solid ${CHART_COLORS.tooltipBorder}`,
-        color: '#e8ebf1',
+        color: CHART_COLORS.tooltipFg,
       }}
     >
       <div className="font-semibold">{p.name}</div>
@@ -270,12 +270,30 @@ function ClimbMarker(props: { cx?: number; cy?: number; climb: Climb }) {
         textAnchor="middle"
         fontSize={11}
         fontWeight={600}
-        fill="#e8ebf1"
+        fill={CHART_COLORS.tooltipFg}
       >
         {climb.category === 'HC' ? 'H' : climb.category}
       </text>
     </g>
   );
+}
+
+export function elevationAxisBounds(elevations: number[]): {
+  clampBelowZero: boolean;
+  domain: [number, number];
+  ticks: number[];
+} {
+  const rawMin = elevations.length ? Math.min(...elevations) : 0;
+  const rawMax = elevations.length ? Math.max(...elevations, 1) : 100;
+  const clampBelowZero = rawMin >= -5;
+  const yMin = clampBelowZero ? 0 : Math.floor(rawMin / 50) * 50;
+  const targetTop = rawMax + 20;
+  const span = Math.max(1, targetTop - yMin);
+  const step = [25, 50, 100, 200, 250, 500].find((s) => span / s <= 5) ?? 500;
+  const yMax = Math.ceil(targetTop / step) * step;
+  const ticks: number[] = [];
+  for (let v = yMin; v <= yMax; v += step) ticks.push(v);
+  return { clampBelowZero, domain: [yMin, yMax], ticks };
 }
 
 function extractHoveredKm(state: {
@@ -303,15 +321,18 @@ function StageProfileChart({
     () => findClimbs(stage).filter((c) => MARKED_CATEGORIES.has(c.category)),
     [stage],
   );
+  const yBounds = useMemo(() => elevationAxisBounds(stage.elevationM), [stage.elevationM]);
   const data = useMemo(() => {
     const every = Math.max(1, Math.round(500 / stage.stepM));
     const out: { km: number; m: number }[] = [];
-    stage.elevationM.forEach((m, i) => {
-      if (i % every === 0 || i === stage.elevationM.length - 1)
+    stage.elevationM.forEach((rawM, i) => {
+      if (i % every === 0 || i === stage.elevationM.length - 1) {
+        const m = yBounds.clampBelowZero ? Math.max(0, rawM) : rawM;
         out.push({ km: Number(((i * stage.stepM) / 1000).toFixed(1)), m });
+      }
     });
     return out;
-  }, [stage]);
+  }, [stage, yBounds.clampBelowZero]);
   const breakColor = breakaway ? ARCHETYPE_STYLE[breakaway.type].color : CHART_COLORS.elevationStroke;
   return (
     <figure>
@@ -371,16 +392,24 @@ function StageProfileChart({
               tick={{ fontSize: 12 }}
               unit=" km"
             />
-            <YAxis stroke={CHART_COLORS.axis} tick={{ fontSize: 12 }} unit=" m" width={64} />
+            <YAxis
+              stroke={CHART_COLORS.axis}
+              tick={{ fontSize: 12 }}
+              unit=" m"
+              width={64}
+              domain={yBounds.domain}
+              ticks={yBounds.ticks}
+            />
             <Tooltip
               contentStyle={tooltipStyle}
-              itemStyle={{ color: '#e8ebf1' }}
+              itemStyle={{ color: CHART_COLORS.tooltipFg }}
               labelFormatter={(km) => `${km} km`}
               formatter={(m) => [`${m} m`, 'Elevation']}
             />
             <Area
               type="monotone"
               dataKey="m"
+              baseValue={yBounds.domain[0]}
               stroke={CHART_COLORS.elevationStroke}
               strokeWidth={2}
               fill={CHART_COLORS.elevationFill}
@@ -407,7 +436,7 @@ function StageProfileChart({
             {hoveredKm !== null && (
               <ReferenceLine
                 x={hoveredKm}
-                stroke="#f5f5f7"
+                stroke={CHART_COLORS.crosshair}
                 strokeOpacity={0.65}
                 strokeWidth={1.5}
                 strokeDasharray="3 3"
@@ -600,14 +629,14 @@ function BreakLeadChart({
             <YAxis stroke={CHART_COLORS.axis} tick={{ fontSize: 12 }} unit=" s" width={64} />
             <Tooltip
               contentStyle={tooltipStyle}
-              itemStyle={{ color: '#e8ebf1' }}
+              itemStyle={{ color: CHART_COLORS.tooltipFg }}
               labelFormatter={(km) => `${km} km`}
               formatter={(v) => [formatGap(Number(v)), 'Lead']}
             />
             {hoveredKm !== null && (
               <ReferenceLine
                 x={hoveredKm}
-                stroke="#f5f5f7"
+                stroke={CHART_COLORS.crosshair}
                 strokeOpacity={0.65}
                 strokeWidth={1.5}
                 strokeDasharray="3 3"
@@ -1274,14 +1303,14 @@ export function TourModePage() {
                 </div>
                 <div className="rounded-[20px] border border-border bg-surface px-4 py-3">
                   <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
-                    Most Stages Suited
+                    Fastest on Most Stages
                   </div>
                   <div className="mt-1 text-base font-bold tabular-nums text-fg">
                     {leadingType}
                   </div>
                   <div className="text-xs tabular-nums text-fg-subtle">
-                    {stageSummary.Climber}C &middot; {stageSummary['All-Rounder']}AR &middot;{' '}
-                    {stageSummary.Rouleur}R
+                    {inBunch ? 'in the bunch' : 'solo'} &middot; {stageSummary.Climber}C &middot;{' '}
+                    {stageSummary['All-Rounder']}AR &middot; {stageSummary.Rouleur}R
                     {stageSummary.bunch > 0 ? ` · ${stageSummary.bunch} bunch` : ''}
                   </div>
                 </div>
@@ -1341,13 +1370,13 @@ export function TourModePage() {
                         Stage {selectedStage.stage}: {selectedStage.route}
                       </h2>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 flex-nowrap items-center gap-2">
                       <button
                         type="button"
                         aria-label="Previous stage"
                         disabled={safeStage === 0}
                         onClick={() => setStageIndex((i) => Math.max(0, i - 1))}
-                        className="btn-secondary !px-2.5 !py-1.5 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="btn-secondary shrink-0 whitespace-nowrap !px-2.5 !py-1.5 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <ChevronLeft size={16} aria-hidden="true" />
                         Prev
@@ -1356,7 +1385,7 @@ export function TourModePage() {
                         aria-label="Select stage"
                         value={safeStage}
                         onChange={(e) => setStageIndex(Number(e.target.value))}
-                        className="max-w-[230px] truncate rounded-full border border-border bg-surface-alt px-3 py-1.5 text-xs font-semibold text-fg"
+                        className="min-w-0 flex-1 max-w-[260px] truncate rounded-full border border-border bg-surface-alt px-3 py-1.5 text-xs font-semibold text-fg"
                       >
                         {data.stages.map((s, idx) => (
                           <option key={s.stage} value={idx}>
@@ -1369,7 +1398,7 @@ export function TourModePage() {
                         aria-label="Next stage"
                         disabled={safeStage >= stageCount - 1}
                         onClick={() => setStageIndex((i) => Math.min(stageCount - 1, i + 1))}
-                        className="btn-secondary !px-2.5 !py-1.5 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="btn-secondary shrink-0 whitespace-nowrap !px-2.5 !py-1.5 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         Next
                         <ChevronRight size={16} aria-hidden="true" />
@@ -1731,11 +1760,12 @@ export function TourModePage() {
                 </div>
                 <p className="mt-1.5 text-sm leading-relaxed text-fg-muted">
                   Sustaining your selected power output sets a minimum oxygen cost. Pairing gross
-                  cycling efficiency and sustained fractional utilization with Fick&rsquo;s Principle
-                  (VO<sub>2max</sub> = HR<sub>max</sub> &times; SV<sub>max</sub> &times;
-                  a&ndash;vO<sub>2</sub> diff<sub>max</sub>) shows the aerobic ceiling and peak
-                  cardiac output each rider category{selectedRider ? ` and ${selectedRider.name}` : ''}{' '}
-                  would need.
+                  cycling efficiency and fractional utilization (85% default, 80&ndash;90% range
+                  for a decisive 40&ndash;60 min climb or time trial, rather than a 4&ndash;5 h
+                  stage average) with Fick&rsquo;s Principle (VO<sub>2max</sub> = HR<sub>max</sub>{' '}
+                  &times; SV<sub>max</sub> &times; a&ndash;vO<sub>2</sub> diff<sub>max</sub>) shows
+                  the aerobic ceiling and peak cardiac output each rider category
+                  {selectedRider ? ` and ${selectedRider.name}` : ''} would need.
                 </p>
 
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -1850,9 +1880,12 @@ export function TourModePage() {
                   Assumptions: 1 L O<sub>2</sub> = 348.67 W&middot;min (P&eacute;ronnet &amp;
                   Massicotte, 1991), drivetrain efficiency 97.6%, peak a&ndash;vO<sub>2</sub> diff =
                   170 mL O<sub>2</sub>/L blood (elite male endurance range 165&ndash;180 mL/L), and
-                  HR<sub>max</sub> = 190 bpm. Lighter climbers carry higher relative VO<sub>2max</sub>;
-                  heavier rouleurs require larger absolute VO<sub>2max</sub> and stroke volume to push
-                  higher absolute watts on the flat.
+                  HR<sub>max</sub> = 190 bpm. The 5.5 W/kg default and 80&ndash;90% fVO<sub>2max</sub>{' '}
+                  reflect a decisive ~40&ndash;60 min climb or TT effort (WorldTour riders average
+                  ~60&ndash;70% VO<sub>2max</sub> over a full 4&ndash;5 h stage; Joyner &amp; Coyle,
+                  2008; Lucia et al., 2001, 2003). Lighter climbers carry higher relative VO
+                  <sub>2max</sub>; heavier rouleurs require larger absolute VO<sub>2max</sub> and
+                  stroke volume to push higher absolute watts on the flat.
                 </p>
               </section>
 

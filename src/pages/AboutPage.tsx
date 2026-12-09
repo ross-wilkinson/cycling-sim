@@ -7,6 +7,22 @@ function iconFor(label: string) {
   return Link2;
 }
 
+function PortfolioLogo() {
+  return (
+    <svg viewBox="0 0 32 32" className="h-9 w-9 shrink-0 rounded-lg" aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill="#1D1D1F" />
+      <path
+        d="M6 17h4.5l2.5-6 4 11 3-7 2 2H26"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function OpenWearableLogo() {
   return (
     <svg viewBox="0 0 36 36" fill="none" className="h-9 w-9 shrink-0 rounded-lg" aria-hidden="true">
@@ -165,6 +181,12 @@ function CommodityRiskLogo() {
 
 const OTHER_PROJECTS = [
   {
+    name: 'Portfolio',
+    desc: 'Interactive apps in physiology, wearables, and modeling',
+    url: 'https://ross-wilkinson.github.io/',
+    Logo: PortfolioLogo,
+  },
+  {
     name: 'Open Wearable Validation',
     desc: 'Study sizing for wearable sensor accuracy',
     url: 'https://openwearablevalidation.org',
@@ -198,7 +220,7 @@ const OTHER_PROJECTS = [
 
 export function AboutPage() {
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10">
+    <div className="mx-auto max-w-4xl px-4 py-10">
       <h1 className="mb-1.5 text-3xl font-bold tracking-tight text-fg">{ABOUT_CONTENT.name}</h1>
       <p className="mb-8 text-sm text-fg">Why this app exists, and a little about me.</p>
 
@@ -250,21 +272,21 @@ export function AboutPage() {
           </a>
           :
         </p>
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <ul className="grid auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {OTHER_PROJECTS.map(({ name, desc, url, Logo }) => (
-            <li key={name}>
+            <li key={name} className="h-full">
               <a
                 href={url}
                 target="_blank"
                 rel="noreferrer"
-                className="group flex items-start gap-3 rounded-2xl border border-border bg-surface p-3.5 transition-colors hover:border-accent hover:bg-surface-alt/70"
+                className="group flex h-full items-start gap-3 rounded-2xl border border-border bg-surface p-3.5 transition-colors hover:border-accent hover:bg-surface-alt/70"
               >
                 <Logo />
-                <span className="min-w-0 flex-1">
+                <span className="flex min-w-0 flex-1 flex-col">
                   <span className="block text-sm font-semibold text-fg transition-colors group-hover:text-accent">
                     {name}
                   </span>
-                  <span className="mt-0.5 block text-xs leading-relaxed text-fg-muted">{desc}</span>
+                  <span className="mt-1 block text-xs leading-relaxed text-fg-muted">{desc}</span>
                 </span>
               </a>
             </li>

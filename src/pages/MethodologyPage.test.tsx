@@ -26,7 +26,13 @@ describe('MethodologyPage', () => {
     renderPage();
 
     expect(screen.getByText('Metabolic Power')).toBeInTheDocument();
-    expect(screen.getByText(/fractional utilization of vo2max/i, { selector: 'strong' })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, el) =>
+          el?.tagName === 'STRONG' && /fractional utilization of vo2max/i.test(el.textContent ?? ''),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/joyner.*coyle.*2008/i)).toBeInTheDocument();
     expect(screen.getAllByText(/load this preset/i)).toHaveLength(3);
   });
 

@@ -1,5 +1,6 @@
 import { Activity, BookOpen, Mountain, User } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
+import { ThemeToggle } from './ThemeToggle';
 
 const linkClassName = ({ isActive }: { isActive: boolean }) =>
   `inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
@@ -33,6 +34,7 @@ export function NavBar() {
             <User size={15} aria-hidden="true" />
             About
           </NavLink>
+          <ThemeToggle />
         </div>
       </nav>
     </header>

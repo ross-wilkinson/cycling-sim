@@ -1,13 +1,15 @@
 /**
- * Recharts renders plain SVG attributes, which don't resolve CSS custom
- * properties the way styled elements do — so chart colors are kept in sync
- * with the Apple Obsidian + Tour Yellow tokens in index.css.
+ * Recharts renders plain SVG attributes, which resolve CSS custom properties
+ * (`var(--x)`) directly through the cascade so theme toggles repaint every
+ * chart without React re-renders.
  */
 export const CHART_COLORS = {
-  grid: '#2c2c2e',
-  axis: '#a1a1a6',
-  tooltipBg: '#1c1c1e',
-  tooltipBorder: '#3a3a3c',
+  grid: 'var(--chart-grid)',
+  axis: 'var(--chart-axis)',
+  tooltipBg: 'var(--chart-tooltip-bg)',
+  tooltipBorder: 'var(--chart-tooltip-border)',
+  tooltipFg: 'var(--chart-tooltip-fg)',
+  crosshair: 'var(--chart-crosshair)',
 
   rider1: '#1b9e77',
   rider2: '#d95f02',
@@ -18,7 +20,7 @@ export const CHART_COLORS = {
   wheelBearing: '#7570b3',
   gravity: '#fb7185',
 
-  timeGap: '#facc15',
-  elevationFill: 'rgba(234, 179, 8, 0.22)',
-  elevationStroke: '#eab308',
+  timeGap: 'var(--chart-time-gap)',
+  elevationFill: 'var(--chart-elevation-fill)',
+  elevationStroke: 'var(--chart-elevation-stroke)',
 } as const;
