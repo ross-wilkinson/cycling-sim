@@ -11,22 +11,38 @@ function renderPage() {
   );
 }
 
-async function stageTable() {
+async function stageTable(yearLabel = '2027') {
   const heading = await screen.findByRole(
     'heading',
-    { name: /tour, stage by stage/i },
+    { name: new RegExp(`the ${yearLabel} tour, stage by stage`, 'i') },
     { timeout: 15000 },
   );
   return heading.closest('section')!.querySelector('table')!;
 }
 
+async function selectYear2025() {
+  await stageTable('2027');
+  fireEvent.click(screen.getByRole('button', { name: '2025' }));
+  return stageTable('2025');
+}
+
 describe('TourModePage', () => {
-  it('scores every stage of the 2025 Tour with a fastest type', async () => {
+  it('defaults to the 2027 Tour using the 2026 start list and shows Fick VO2max estimates', async () => {
     renderPage();
     expect(
       screen.getByRole('heading', { name: /which riders suit which stage/i }),
     ).toBeInTheDocument();
-    const table = await stageTable();
+    const table = await stageTable('2027');
+    expect(within(table).getAllByRole('row').slice(1)).toHaveLength(21);
+    expect(await screen.findByText(/standing in for 2027/i, {}, { timeout: 15000 })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /implied vo2max and peak cardiac output/i }),
+    ).toBeInTheDocument();
+  }, 30000);
+
+  it('scores every stage of the 2025 Tour with a fastest type', async () => {
+    renderPage();
+    const table = await selectYear2025();
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(21);
     for (const row of rows) {
@@ -40,12 +56,12 @@ describe('TourModePage', () => {
 
   it('makes every rider equal when power, drag and mass are all locked', async () => {
     renderPage();
-    await stageTable();
+    await selectYear2025();
     for (const label of [/same watts for all/i, /same cda for all/i, /same mass for all/i]) {
       fireEvent.click(screen.getByLabelText(label));
     }
     // With power, CdA and mass all locked, every rider is identical, so no stage splits them.
-    const table = await stageTable();
+    const table = await stageTable('2025');
     await expect
       .poll(() => within(table).queryAllByText(/^bunch finish/i).length, { timeout: 15000 })
       .toBe(21);
@@ -53,7 +69,7 @@ describe('TourModePage', () => {
 
   it('opens gaps on flat stages only when riders ride alone', async () => {
     renderPage();
-    const table = await stageTable();
+    const table = await selectYear2025();
     const flatRow = () => within(table).getAllByRole('row')[3]!; // 2025 stage 3, Valenciennes - Dunkirk
     const spread = () =>
       within(flatRow())
@@ -67,7 +83,7 @@ describe('TourModePage', () => {
 
   it('shows where a break pays only while riders ride in the bunch', async () => {
     renderPage();
-    const table = await stageTable();
+    const table = await selectYear2025();
     expect(within(table).queryByRole('columnheader', { name: /suits best/i })).toBeNull();
     expect(within(table).getByRole('columnheader', { name: /breakaway/i })).toBeInTheDocument();
     // 2025 stage 3 is flat: rouleurs ride faster alone than the bunch from the start.
@@ -87,20 +103,11 @@ describe('TourModePage', () => {
 
   it('marks categorized climbs on the stage profile and reports BMI by type', async () => {
     renderPage();
-    await stageTable();
+    await selectYear2025();
     fireEvent.click(screen.getByRole('button', { name: 'Stage 14' }));
     expect(
       await screen.findByText(/circles mark climbs/i, {}, { timeout: 15000 }),
     ).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Average BMI' })).toBeInTheDocument();
-  }, 30000);
-
-  it('uses the 2026 start list for 2027', async () => {
-    renderPage();
-    await stageTable();
-    fireEvent.click(screen.getByRole('button', { name: '2027' }));
-    expect(
-      await screen.findByText(/standing in for 2027/i, {}, { timeout: 15000 }),
-    ).toBeInTheDocument();
   }, 30000);
 });

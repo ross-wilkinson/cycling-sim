@@ -17,7 +17,8 @@ import {
 } from 'recharts';
 import { useCourseContext } from '../context/courseContext';
 import { CHART_COLORS } from '../styles/chartTheme';
-import { DEFAULT_ARCHETYPE_SETTINGS, type ArchetypeSettings } from '../tdf/archetypeModel';
+import { DEFAULT_ARCHETYPE_SETTINGS, buildRider, type ArchetypeSettings } from '../tdf/archetypeModel';
+import { DEFAULT_FICK_ASSUMPTIONS, computeFickCardioEstimate } from '../physics/vo2';
 import { ARCHETYPE_ORDER, type ArchetypeName } from '../tdf/kmeans';
 import {
   TOUR_YEARS,
@@ -605,11 +606,13 @@ const emptyGroups = (): Record<ArchetypeName, RiderPoint[]> => ({
 type Loaded = { year: TourYearId; stages: TourStage[]; riders: TourRider[]; startListYear: number };
 
 export function TourModePage() {
-  const [year, setYear] = useState<TourYearId>(2025);
+  const [year, setYear] = useState<TourYearId>(2027);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [stageIndex, setStageIndex] = useState(0);
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [settings, setSettings] = useState<ArchetypeSettings>(DEFAULT_ARCHETYPE_SETTINGS);
+  const [grossEfficiencyPct, setGrossEfficiencyPct] = useState(23);
+  const [vo2FractionPct, setVo2FractionPct] = useState(85);
   const [inBunch, setInBunch] = useState(true);
   const [bunchPct, setBunchPct] = useState(4);
   const [rules, setRules] = useState<BreakawayRules>(DEFAULT_BREAKAWAY_RULES);
@@ -740,6 +743,48 @@ export function TourModePage() {
       : [];
 
   const measuredMass = data ? data.riders.filter((r) => !r.massEstimated).length : 0;
+
+  const fickRows = useMemo(() => {
+    if (!data || !outcome || !typeStats.length) return [];
+    const pelotonRef = {
+      heightM: data.riders.reduce((s, r) => s + r.heightM, 0) / data.riders.length,
+      massKg: data.riders.reduce((s, r) => s + r.massKg, 0) / data.riders.length,
+    };
+    const assumptions = {
+      ...DEFAULT_FICK_ASSUMPTIONS,
+      grossEfficiency: grossEfficiencyPct / 100,
+      fractionalUtilization: vo2FractionPct / 100,
+    };
+    const rows = typeStats.map((t) => {
+      const built = buildRider(t.name, t.height, t.mass, pelotonRef, deferredModel.settings);
+      return {
+        key: t.name as string,
+        label: t.name as string,
+        subtitle: `Peloton mean (${t.count} riders)`,
+        highlight: false,
+        massKg: built.massKg,
+        ...computeFickCardioEstimate(built.mechanicalPowerW, built.massKg, assumptions),
+      };
+    });
+    if (selectedRider) {
+      const built = buildRider(
+        typeOf(selectedRider),
+        selectedRider.heightM,
+        selectedRider.massKg,
+        pelotonRef,
+        deferredModel.settings,
+      );
+      rows.unshift({
+        key: `selected-${selectedRider.name}`,
+        label: selectedRider.name,
+        subtitle: `${selectedRider.team} · ${typeOf(selectedRider)}`,
+        highlight: true,
+        massKg: built.massKg,
+        ...computeFickCardioEstimate(built.mechanicalPowerW, built.massKg, assumptions),
+      });
+    }
+    return rows;
+  }, [data, outcome, typeStats, selectedRider, deferredModel.settings, grossEfficiencyPct, vo2FractionPct]);
   /** Whole-percent ticks, symmetric about zero, wide enough for every rider. */
   const pctTicks = (groups: Record<ArchetypeName, RiderPoint[]>, key: 'x' | 'y') => {
     const all = Object.values(groups).flat();
@@ -1233,6 +1278,100 @@ export function TourModePage() {
                     </tbody>
                   </table>
                 </div>
+              </section>
+
+              <section
+                aria-labelledby="vo2-fick-heading"
+                className="rounded-[20px] border border-border bg-surface p-5"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.07em] text-accent">
+                      Metabolic &amp; Cardiovascular Implication &middot; Fick&rsquo;s Principle
+                    </p>
+                    <h2 id="vo2-fick-heading" className="mt-1 text-lg font-semibold text-fg">
+                      Implied VO<sub>2max</sub> and peak cardiac output
+                    </h2>
+                  </div>
+                </div>
+                <p className="mt-1.5 text-sm leading-relaxed text-fg-muted">
+                  Sustaining your selected power output sets a minimum oxygen cost. Pairing gross
+                  cycling efficiency and sustained fractional utilization with Fick&rsquo;s Principle
+                  (VO<sub>2max</sub> = HR<sub>max</sub> &times; SV<sub>max</sub> &times;
+                  a&ndash;vO<sub>2</sub> diff<sub>max</sub>) shows the aerobic ceiling and peak
+                  cardiac output each rider category{selectedRider ? ` and ${selectedRider.name}` : ''}{' '}
+                  would need.
+                </p>
+
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <Slider
+                    label="Gross cycling efficiency"
+                    value={grossEfficiencyPct}
+                    min={21}
+                    max={25}
+                    step={0.5}
+                    format={(v) => `${v.toFixed(1)}%`}
+                    onChange={setGrossEfficiencyPct}
+                  />
+                  <Slider
+                    label="Sustained fraction of VO2max"
+                    value={vo2FractionPct}
+                    min={80}
+                    max={90}
+                    step={1}
+                    format={(v) => `${v}%`}
+                    onChange={setVo2FractionPct}
+                  />
+                </div>
+
+                <div className="mt-4 overflow-x-auto rounded-2xl border border-border bg-surface-alt/50">
+                  <table className="w-full text-sm tabular-nums">
+                    <thead className="bg-surface-alt text-left text-fg-muted">
+                      <tr>
+                        <th className="px-3 py-2.5 font-medium">Rider / Type</th>
+                        <th className="px-3 py-2.5 font-medium">Sustained Power</th>
+                        <th className="px-3 py-2.5 font-medium">VO<sub>2max</sub> (rel)</th>
+                        <th className="px-3 py-2.5 font-medium">VO<sub>2max</sub> (abs)</th>
+                        <th className="px-3 py-2.5 font-medium">Peak Q&#775;<sub>max</sub></th>
+                        <th className="px-3 py-2.5 font-medium">Peak SV<sub>max</sub></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {fickRows.map((row) => (
+                        <tr
+                          key={row.key}
+                          className={`border-t border-border ${row.highlight ? 'bg-accent/10 text-fg' : 'text-fg'}`}
+                        >
+                          <th scope="row" className="px-3 py-2.5 text-left font-medium">
+                            <div>{row.label}</div>
+                            <div className="text-xs font-normal text-fg-muted">
+                              {row.subtitle} &middot; {row.massKg.toFixed(1)} kg
+                            </div>
+                          </th>
+                          <td className="px-3 py-2.5">
+                            {Math.round(row.mechanicalPowerW)} W{' '}
+                            <span className="text-fg-muted">({row.powerWkg.toFixed(2)} W/kg)</span>
+                          </td>
+                          <td className="px-3 py-2.5 font-semibold text-accent">
+                            {row.vo2maxRelativeMlKgMin.toFixed(1)} mL/kg/min
+                          </td>
+                          <td className="px-3 py-2.5">{row.vo2maxAbsoluteLMin.toFixed(2)} L/min</td>
+                          <td className="px-3 py-2.5">{row.peakCardiacOutputLMin.toFixed(1)} L/min</td>
+                          <td className="px-3 py-2.5">{Math.round(row.peakStrokeVolumeMl)} mL/beat</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <p className="mt-3 text-xs leading-relaxed text-fg-subtle">
+                  Assumptions: 1 L O<sub>2</sub> = 348.67 W&middot;min (P&eacute;ronnet &amp;
+                  Massicotte, 1991), drivetrain efficiency 97.6%, peak a&ndash;vO<sub>2</sub> diff =
+                  170 mL O<sub>2</sub>/L blood (elite male endurance range 165&ndash;180 mL/L), and
+                  HR<sub>max</sub> = 190 bpm. Lighter climbers carry higher relative VO<sub>2max</sub>;
+                  heavier rouleurs require larger absolute VO<sub>2max</sub> and stroke volume to push
+                  higher absolute watts on the flat.
+                </p>
               </section>
 
               <section className="rounded-[20px] border border-border bg-surface p-5 text-sm leading-relaxed text-fg-muted">

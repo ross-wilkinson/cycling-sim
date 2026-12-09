@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { computeVO2Profile, estimatedVO2maxAbsolute, estimatedVO2maxRelative, relativeVO2 } from './vo2';
+import {
+  DEFAULT_FICK_ASSUMPTIONS,
+  computeFickCardioEstimate,
+  computeVO2Profile,
+  estimatedVO2maxAbsolute,
+  estimatedVO2maxRelative,
+  relativeVO2,
+} from './vo2';
 
 describe('relativeVO2', () => {
   it('matches the source app default preset (1620W metabolic power, 57kg rider)', () => {
@@ -51,5 +58,33 @@ describe('computeVO2Profile', () => {
     const defaultProfile = computeVO2Profile(1620, 57);
     const customProfile = computeVO2Profile(1620, 57, 0.85);
     expect(customProfile.vo2maxRelativeMlKgMin).toBeGreaterThan(defaultProfile.vo2maxRelativeMlKgMin);
+  });
+});
+
+describe('computeFickCardioEstimate', () => {
+  it('satisfies Fick principle identity: Q_max * a-vO2_diff = VO2max and HR_max * SV_max = Q_max', () => {
+    // 65 kg rider holding 360 W (~5.54 W/kg) under default elite endurance assumptions
+    const est = computeFickCardioEstimate(360, 65, DEFAULT_FICK_ASSUMPTIONS);
+    const reconstructedVo2LMin = (est.peakCardiacOutputLMin * DEFAULT_FICK_ASSUMPTIONS.avO2DiffMaxMlPerL) / 1000;
+    expect(reconstructedVo2LMin).toBeCloseTo(est.vo2maxAbsoluteLMin, 6);
+    const reconstructedQ = (DEFAULT_FICK_ASSUMPTIONS.hrMaxBpm * est.peakStrokeVolumeMl) / 1000;
+    expect(reconstructedQ).toBeCloseTo(est.peakCardiacOutputLMin, 6);
+    // Physiologically plausible WorldTour range
+    expect(est.vo2maxRelativeMlKgMin).toBeGreaterThan(75);
+    expect(est.vo2maxRelativeMlKgMin).toBeLessThan(95);
+    expect(est.peakCardiacOutputLMin).toBeGreaterThan(25);
+    expect(est.peakCardiacOutputLMin).toBeLessThan(40);
+  });
+
+  it('shows higher relative VO2max for lighter climbers and higher absolute Q_max for heavier rouleurs at b=0.75', () => {
+    const refMass = 68;
+    const refPower = 5.5 * refMass;
+    const climberPower = refPower * (60 / refMass) ** 0.75;
+    const rouleurPower = refPower * (78 / refMass) ** 0.75;
+    const climber = computeFickCardioEstimate(climberPower, 60);
+    const rouleur = computeFickCardioEstimate(rouleurPower, 78);
+    expect(climber.vo2maxRelativeMlKgMin).toBeGreaterThan(rouleur.vo2maxRelativeMlKgMin);
+    expect(rouleur.peakCardiacOutputLMin).toBeGreaterThan(climber.peakCardiacOutputLMin);
+    expect(rouleur.peakStrokeVolumeMl).toBeGreaterThan(climber.peakStrokeVolumeMl);
   });
 });

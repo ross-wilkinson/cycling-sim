@@ -48,3 +48,60 @@ export function computeVO2Profile(
 
   return { relativeVO2MlKgMin, vo2maxRelativeMlKgMin, vo2maxAbsoluteLMin };
 }
+
+export interface FickAssumptions {
+  /** Gross cycling efficiency (fraction, typical WorldTour range 0.21–0.25). */
+  grossEfficiency: number;
+  /** Drivetrain mechanical efficiency (fraction, default 0.976). */
+  drivetrainEfficiency: number;
+  /** Sustained fraction of VO2max (typical 30–60 min climb/threshold range 0.80–0.90). */
+  fractionalUtilization: number;
+  /** Peak arterial-venous O2 difference at VO2max (mL O2 / L blood; elite endurance ~170 mL/L). */
+  avO2DiffMaxMlPerL: number;
+  /** Peak heart rate (bpm; typical ~27-yr WorldTour rider ~190 bpm). */
+  hrMaxBpm: number;
+}
+
+export const DEFAULT_FICK_ASSUMPTIONS: FickAssumptions = {
+  grossEfficiency: 0.23,
+  drivetrainEfficiency: 0.976,
+  fractionalUtilization: 0.85,
+  avO2DiffMaxMlPerL: 170,
+  hrMaxBpm: 190,
+};
+
+export interface FickCardioEstimate extends VO2Profile {
+  mechanicalPowerW: number;
+  powerWkg: number;
+  metabolicPowerW: number;
+  /** Implied peak cardiac output Q_max = VO2max (mL/min) / a-vO2 diff_max (L/min). */
+  peakCardiacOutputLMin: number;
+  /** Implied peak stroke volume SV_max = Q_max * 1000 / HR_max (mL/beat). */
+  peakStrokeVolumeMl: number;
+}
+
+/**
+ * Estimates VO2max and Fick cardiovascular requirements (peak cardiac output and stroke volume)
+ * implied by a rider's sustained mechanical power output under explicit metabolic efficiency,
+ * fractional utilization, and Fick's Principle assumptions.
+ */
+export function computeFickCardioEstimate(
+  mechanicalPowerW: number,
+  riderMassKg: number,
+  assumptions: FickAssumptions = DEFAULT_FICK_ASSUMPTIONS,
+): FickCardioEstimate {
+  const metabolicPowerW =
+    mechanicalPowerW / (assumptions.grossEfficiency * assumptions.drivetrainEfficiency);
+  const vo2 = computeVO2Profile(metabolicPowerW, riderMassKg, assumptions.fractionalUtilization);
+  const peakCardiacOutputLMin = (vo2.vo2maxAbsoluteLMin * 1000) / assumptions.avO2DiffMaxMlPerL;
+  const peakStrokeVolumeMl = (peakCardiacOutputLMin * 1000) / assumptions.hrMaxBpm;
+
+  return {
+    mechanicalPowerW,
+    powerWkg: mechanicalPowerW / riderMassKg,
+    metabolicPowerW,
+    ...vo2,
+    peakCardiacOutputLMin,
+    peakStrokeVolumeMl,
+  };
+}
