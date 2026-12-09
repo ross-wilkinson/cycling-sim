@@ -694,6 +694,77 @@ function AloneOrBunch({ bunch, solo, breakaway, inBunch }: AloneOrBunchProps) {
   );
 }
 
+const BREAKAWAY_PRESETS: {
+  id: 'strict' | 'standard' | 'permissive';
+  label: string;
+  rules: BreakawayRules;
+}[] = [
+  { id: 'strict', label: 'Strict', rules: { keepFraction: 0.85, minSecondsPerKm: 0.4 } },
+  { id: 'standard', label: 'Standard', rules: DEFAULT_BREAKAWAY_RULES },
+  { id: 'permissive', label: 'Permissive', rules: { keepFraction: 0.5, minSecondsPerKm: 0.1 } },
+];
+
+function BreakawayVerdictStrip({
+  breakaway,
+  rules,
+}: {
+  breakaway: Breakaway | null;
+  rules: BreakawayRules;
+}) {
+  const requiredKeepPct = Math.round(rules.keepFraction * 100);
+  const keptPct = breakaway
+    ? Math.round((100 * breakaway.marginS) / Math.max(breakaway.peakS, 1e-6))
+    : null;
+  const passed = breakaway !== null;
+  const badgeClass = passed
+    ? 'border-accent/40 bg-accent/15 text-accent'
+    : 'border-border bg-surface text-fg-subtle';
+  const badgeText = passed ? 'Pass' : 'No break';
+
+  return (
+    <div aria-label="Breakaway rule verdict" className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div className="rounded-2xl border border-border bg-surface-alt/50 px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-fg">Survives the climbs</span>
+          <span
+            className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}
+          >
+            {badgeText}
+          </span>
+        </div>
+        <div className="mt-1 text-sm font-semibold tabular-nums text-fg">
+          {breakaway
+            ? `Kept ${keptPct}% of peak lead`
+            : 'Breaks lose too much lead on climbs or get caught'}
+        </div>
+        <div className="mt-0.5 text-xs tabular-nums text-fg-muted">
+          Requires &ge;{requiredKeepPct}% of peak lead to the finish
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-border bg-surface-alt/50 px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-fg">Pays for the effort</span>
+          <span
+            className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}
+          >
+            {badgeText}
+          </span>
+        </div>
+        <div className="mt-1 text-sm font-semibold tabular-nums text-fg">
+          {breakaway
+            ? `${breakaway.secondsPerKm.toFixed(2)} s/km · ${formatGap(breakaway.marginS)} lead`
+            : 'No solo attack earns enough time per km'}
+        </div>
+        <div className="mt-0.5 text-xs tabular-nums text-fg-muted">
+          Requires &ge;{rules.minSecondsPerKm.toFixed(2)} s/km solo &middot; &ge;
+          {MIN_BREAK_MARGIN_S} s clear
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const emptyGroups = (): Record<ArchetypeName, RiderPoint[]> => ({
   Climber: [],
   'All-Rounder': [],
@@ -1009,28 +1080,92 @@ export function TourModePage() {
 
           <VariableCard
             title="Breakaways"
-            why="A break of one type rides alone from an attack point to the finish while everyone else chases in the bunch. An attack point counts only if the break keeps enough of its biggest lead, so a gap won on the flat and lost on a climb doesn't count, and gains enough for every km it rides alone."
+            why="A rider type attacks solo while everyone else rides in the bunch. Stricter rules require the break to hold most of its peak lead over late climbs and earn meaningful time per kilometer solo."
           >
-            <Slider
-              label="Keeps at least this much of its biggest lead"
-              value={rules.keepFraction}
-              min={0}
-              max={1}
-              step={0.05}
-              format={(v) => `${Math.round(v * 100)}%`}
-              onChange={(v) => setRules((r) => ({ ...r, keepFraction: v }))}
-              disabled={!inBunch}
-            />
-            <Slider
-              label="Gains at least this much per km alone"
-              value={rules.minSecondsPerKm}
-              min={0}
-              max={1}
-              step={0.05}
-              format={(v) => `${v.toFixed(2)} s/km`}
-              onChange={(v) => setRules((r) => ({ ...r, minSecondsPerKm: v }))}
-              disabled={!inBunch}
-            />
+            {(() => {
+              const activePreset = BREAKAWAY_PRESETS.find(
+                (p) =>
+                  Math.abs(p.rules.keepFraction - rules.keepFraction) < 1e-6 &&
+                  Math.abs(p.rules.minSecondsPerKm - rules.minSecondsPerKm) < 1e-6,
+              );
+              return (
+                <>
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-fg-muted">Breakaway strictness</span>
+                    {!activePreset && (
+                      <span className="font-semibold text-accent">Custom</span>
+                    )}
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Breakaway strictness"
+                    className={`grid grid-cols-3 gap-1 rounded-xl border border-border bg-surface-alt p-1 ${
+                      !inBunch ? 'opacity-40' : ''
+                    }`}
+                  >
+                    {BREAKAWAY_PRESETS.map((preset) => {
+                      const pressed = activePreset?.id === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          aria-pressed={pressed}
+                          disabled={!inBunch}
+                          onClick={() => setRules({ ...preset.rules })}
+                          className={`rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed ${
+                            pressed
+                              ? 'bg-accent text-on-accent shadow-sm'
+                              : 'text-fg-muted hover:text-fg'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs tabular-nums text-fg-subtle">
+                    Keep &ge;{Math.round(rules.keepFraction * 100)}% of peak lead &middot; &ge;
+                    {rules.minSecondsPerKm.toFixed(2)} s/km solo
+                  </p>
+                  <details
+                    className={`group rounded-xl border border-border bg-surface-alt/40 px-3 py-2 ${
+                      !inBunch ? 'opacity-50' : ''
+                    }`}
+                  >
+                    <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-fg-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+                      <span>Fine-tune rules</span>
+                      <ChevronDown
+                        size={14}
+                        aria-hidden="true"
+                        className="transition-transform group-open:rotate-180"
+                      />
+                    </summary>
+                    <div className="mt-3 flex flex-col gap-3">
+                      <Slider
+                        label="Peak lead kept to the finish"
+                        value={rules.keepFraction}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        format={(v) => `${Math.round(v * 100)}%`}
+                        onChange={(v) => setRules((r) => ({ ...r, keepFraction: v }))}
+                        disabled={!inBunch}
+                      />
+                      <Slider
+                        label="Minimum gain per km solo"
+                        value={rules.minSecondsPerKm}
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        format={(v) => `${v.toFixed(2)} s/km`}
+                        onChange={(v) => setRules((r) => ({ ...r, minSecondsPerKm: v }))}
+                        disabled={!inBunch}
+                      />
+                    </div>
+                  </details>
+                </>
+              );
+            })()}
           </VariableCard>
 
           <VariableCard
@@ -1262,6 +1397,9 @@ export function TourModePage() {
                     hoveredKm={hoveredKm}
                     onHoverKm={setHoveredKm}
                   />
+                  {inBunch && !isTimeTrial(selectedStage) && (
+                    <BreakawayVerdictStrip breakaway={stageBreakaway} rules={deferredRules} />
+                  )}
                   {stageBreakaway && (
                     <BreakLeadChart
                       breakaway={stageBreakaway}

@@ -215,4 +215,77 @@ describe('TourModePage', () => {
       expect(getFickMass('All-Rounder')).toBeLessThan(getFickMass('Rouleur'));
     }
   }, 45000);
+
+  it('provides Breakaway strictness presets, collapsible fine-tune rules, and a 2-rule verdict strip', async () => {
+    renderPage();
+    await stageSection('2027');
+
+    // Switch to 2025 Stage 3 (flat stage where a breakaway passes by default).
+    fireEvent.click(screen.getByRole('button', { name: '2025' }));
+    await stageSection('2025');
+    fireEvent.change(screen.getByLabelText(/select stage/i), { target: { value: '2' } });
+    expect(screen.getByRole('heading', { name: /^stage 3: valenciennes/i })).toBeInTheDocument();
+
+    const strictnessGroup = screen.getByRole('group', { name: /breakaway strictness/i });
+    const strictBtn = within(strictnessGroup).getByRole('button', { name: 'Strict' });
+    const standardBtn = within(strictnessGroup).getByRole('button', { name: 'Standard' });
+    const permissiveBtn = within(strictnessGroup).getByRole('button', { name: 'Permissive' });
+    expect(standardBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(strictBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(permissiveBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Fine-tune rules <details> disclosure starts closed.
+    const details = screen.getByText(/fine-tune rules/i).closest('details')!;
+    expect(details).not.toHaveAttribute('open');
+
+    // Verdict strip shows both rules passing on Stage 3 under Standard.
+    const verdict = screen.getByLabelText(/breakaway rule verdict/i);
+    expect(within(verdict).getByText(/survives the climbs/i)).toBeInTheDocument();
+    expect(within(verdict).getByText(/pays for the effort/i)).toBeInTheDocument();
+    expect(within(verdict).getByText(/kept \d+% of peak lead/i)).toBeInTheDocument();
+    expect(within(verdict).getByText(/s\/km · \+/i)).toBeInTheDocument();
+
+    // Switching to Strict updates the rule thresholds in the verdict strip.
+    fireEvent.click(strictBtn);
+    expect(strictBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(standardBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect
+      .poll(() => within(verdict).getByText(/requires ≥85% of peak lead/i))
+      .toBeInTheDocument();
+    expect(within(verdict).getByText(/requires ≥0\.40 s\/km solo/i)).toBeInTheDocument();
+
+    // Switching to Permissive updates thresholds to 50% / 0.10 s/km.
+    fireEvent.click(permissiveBtn);
+    expect(permissiveBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect
+      .poll(() => within(verdict).getByText(/requires ≥50% of peak lead/i))
+      .toBeInTheDocument();
+    expect(within(verdict).getByText(/requires ≥0\.10 s\/km solo/i)).toBeInTheDocument();
+
+    // Opening Fine-tune rules reveals sliders and editing one switches to Custom.
+    fireEvent.click(within(details).getByText(/fine-tune rules/i));
+    const keepSlider = screen.getByLabelText(/peak lead kept to the finish/i);
+    const gainSlider = screen.getByLabelText(/minimum gain per km solo/i);
+    expect(keepSlider).toBeVisible();
+    expect(gainSlider).toBeVisible();
+
+    fireEvent.change(gainSlider, { target: { value: '0.95' } });
+    expect(strictBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(standardBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(permissiveBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Custom')).toBeInTheDocument();
+    await expect
+      .poll(() => within(verdict).queryByText(/requires ≥0\.95 s\/km solo/i), { timeout: 15000 })
+      .not.toBeNull();
+
+    // On 2025 Stage 14 (summit finish), no breakaway pays under the rules.
+    fireEvent.change(screen.getByLabelText(/select stage/i), { target: { value: '13' } });
+    expect(screen.getByRole('heading', { name: /^stage 14:/i })).toBeInTheDocument();
+    await expect
+      .poll(() => within(verdict).queryAllByText('No break').length, { timeout: 15000 })
+      .toBe(2);
+    expect(
+      within(verdict).getByText(/breaks lose too much lead on climbs or get caught/i),
+    ).toBeInTheDocument();
+  }, 30000);
 });

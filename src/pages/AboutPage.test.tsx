@@ -22,4 +22,16 @@ describe('AboutPage', () => {
     expect(screen.queryByText(/i am currently a research scientist at google/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/i'm currently a research scientist at google/i)).not.toBeInTheDocument();
   });
+
+  it('renders Other projects from my portfolio with squircle SVG logos', () => {
+    render(<AboutPage />);
+    expect(screen.getByText(/more interactive apps from my/i)).toBeInTheDocument();
+    expect(screen.queryByText(/from the portfolio/i)).not.toBeInTheDocument();
+    const section = screen.getByRole('heading', { name: /other projects/i }).closest('section')!;
+    const cards = section.querySelectorAll('ul a');
+    expect(cards).toHaveLength(5);
+    for (const card of cards) {
+      expect(card.querySelector('svg')).not.toBeNull();
+    }
+  });
 });
