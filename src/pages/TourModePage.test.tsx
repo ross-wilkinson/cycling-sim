@@ -4,8 +4,7 @@ import { CourseProvider } from '../context/courseContext';
 import {
   TourModePage,
   elevationAxisBounds,
-  explainRiderAdvantage,
-  type PelotonMeans,
+  formatRiderMetrics,
 } from './TourModePage';
 
 function renderPage() {
@@ -464,14 +463,7 @@ describe('TourModePage', () => {
     expect(screen.queryByText(/bigger riders make more power/i)).toBeNull();
   }, 30000);
 
-  it('explains rider physical advantages accurately across climb, solo, mixed, and locked settings', () => {
-    const means: PelotonMeans = {
-      massKg: 68.0,
-      powerWkg: 5.5,
-      cda: 0.3,
-      powerPerCda: 1247,
-      mechanicalPowerW: 374,
-    };
+  it('formats deciding rider physics ratios accurately across climb, solo, mixed, and locked settings', () => {
     const climber = {
       massKg: 58.0,
       powerWkg: 5.73,
@@ -494,73 +486,72 @@ describe('TourModePage', () => {
       mechanicalPowerW: 372,
     };
 
-    const unlocked = { lockMass: false, lockCda: false, lockPower: false };
+    const unlocked = { lockMass: false, lockCda: false, lockPower: false, bikeMassKg: 6.8 };
 
-    expect(explainRiderAdvantage(climber, means, 'climb', unlocked)).toEqual({
-      metrics: '58.0 kg · 5.73 W/kg',
-      reason: 'Low gravity penalty on steep climbs',
+    // Climb: system W/kg (rider + 6.8 kg bike = 64.8 kg -> 332 / 64.8 = 5.12)
+    expect(formatRiderMetrics(climber, 'climb', unlocked)).toEqual({
+      primaryRatio: '5.12 W/kg sys',
+      context: '58.0 kg · 5.73 W/kg',
     });
-    expect(explainRiderAdvantage(rouleur, means, 'solo', unlocked)).toEqual({
-      metrics: '78.0 kg · 1286 W/m²',
-      reason: 'Big absolute watts outpace extra drag',
+    // Solo: W/CdA decides
+    expect(formatRiderMetrics(rouleur, 'solo', unlocked)).toEqual({
+      primaryRatio: '1286 W/CdA',
+      context: '78.0 kg · 414 W · 0.322 m²',
     });
-    expect(explainRiderAdvantage(allRounder, means, 'mixed', unlocked)).toEqual({
-      metrics: '67.5 kg · 5.51 W/kg · 1261 W/m²',
-      reason: 'Balances climbing W/kg and solo W/CdA',
+    // Mixed: both system W/kg (372 / (67.5 + 6.8) = 5.01) and W/CdA
+    expect(formatRiderMetrics(allRounder, 'mixed', unlocked)).toEqual({
+      primaryRatio: '5.01 W/kg sys · 1261 W/CdA',
+      context: '67.5 kg · 372 W',
     });
 
-    // Lock mass: equal mass, CdA differences remain.
+    // Lock mass: equal mass, CdA (W/CdA) decides
     expect(
-      explainRiderAdvantage(
+      formatRiderMetrics(
         { ...climber, massKg: 68.0, powerWkg: 5.5, mechanicalPowerW: 374, powerPerCda: 1360 },
-        means,
         'climb',
-        { lockMass: true, lockCda: false, lockPower: false },
+        { lockMass: true, lockCda: false, lockPower: false, bikeMassKg: 6.8 },
       ),
     ).toEqual({
-      metrics: 'CdA 0.275 m² · 1360 W/m²',
-      reason: 'Smaller frontal area (lower CdA)',
+      primaryRatio: '1360 W/CdA',
+      context: 'CdA 0.275 m² · 374 W',
     });
 
-    // Lock CdA: equal drag, mass/watts differences remain.
+    // Lock CdA: equal drag, watts / system W/kg differences remain
     expect(
-      explainRiderAdvantage(
+      formatRiderMetrics(
         { ...rouleur, cda: 0.3, powerPerCda: 1380 },
-        means,
         'solo',
-        { lockMass: false, lockCda: true, lockPower: false },
+        { lockMass: false, lockCda: true, lockPower: false, bikeMassKg: 6.8 },
       ),
     ).toEqual({
-      metrics: '78.0 kg · 5.31 W/kg · 414 W',
-      reason: 'More absolute watts at equal drag',
+      primaryRatio: '414 W',
+      context: '78.0 kg · 4.88 W/kg sys',
     });
     expect(
-      explainRiderAdvantage(
+      formatRiderMetrics(
         { ...climber, cda: 0.3, powerPerCda: 1107 },
-        means,
         'climb',
-        { lockMass: false, lockCda: true, lockPower: false },
+        { lockMass: false, lockCda: true, lockPower: false, bikeMassKg: 6.8 },
       ),
     ).toEqual({
-      metrics: '58.0 kg · 5.73 W/kg · 332 W',
-      reason: 'Higher W/kg on climbs at equal drag',
+      primaryRatio: '5.12 W/kg sys',
+      context: '58.0 kg · 5.73 W/kg',
     });
 
     // All three locked equal.
     expect(
-      explainRiderAdvantage(
+      formatRiderMetrics(
         { massKg: 68.0, powerWkg: 5.5, cda: 0.3, powerPerCda: 1247, mechanicalPowerW: 374 },
-        means,
         'climb',
-        { lockMass: true, lockCda: true, lockPower: true },
+        { lockMass: true, lockCda: true, lockPower: true, bikeMassKg: 6.8 },
       ),
     ).toEqual({
-      metrics: '68.0 kg · 5.50 W/kg',
-      reason: 'All physical traits locked equal',
+      primaryRatio: 'All equal',
+      context: '68.0 kg · 374 W',
     });
   });
 
-  it('renders Top 5 Best suited and Rouleurs to watch with physical reasons, click-to-follow, and honest bunch finish', async () => {
+  it('renders Top 5 Best suited and Rouleurs to watch with deciding physics ratios, click-to-follow, and honest bunch finish', async () => {
     renderPage();
     await stageSection('2027');
 
@@ -572,18 +563,26 @@ describe('TourModePage', () => {
 
     const bestHeading = screen.getByRole('heading', { name: /best suited · top 5/i });
     const bestCard = bestHeading.closest('section')!;
+    expect(within(bestCard).getByText(/system W\/kg \(rider \+ 6\.8 kg bike\)/i)).toBeInTheDocument();
     const bestButtons = within(bestCard).getAllByRole('button');
     expect(bestButtons).toHaveLength(5);
     expect(bestButtons[0]!.textContent).toMatch(/Fastest/);
-    expect(bestButtons[0]!.textContent).toMatch(/kg/);
+    expect(bestButtons[0]!.textContent).toMatch(/W\/kg sys/);
+    for (const btn of bestButtons) {
+      expect(btn.textContent).not.toMatch(/Low gravity penalty|High W\/CdA cuts through wind|Balances climbing/i);
+    }
 
     const watchHeading = screen.getByRole('heading', { name: /rouleurs to watch · top 5/i });
     const watchCard = watchHeading.closest('section')!;
     expect(within(watchCard).getByText(/breakaway from km/i)).toBeInTheDocument();
+    expect(within(watchCard).getByText(/higher W\/CdA builds the lead/i)).toBeInTheDocument();
     const watchButtons = within(watchCard).getAllByRole('button');
     expect(watchButtons).toHaveLength(5);
     expect(watchButtons[0]!.textContent).toMatch(/Fastest solo/);
-    expect(watchButtons[0]!.textContent).toMatch(/W\/m²/);
+    expect(watchButtons[0]!.textContent).toMatch(/W\/CdA/);
+    for (const btn of watchButtons) {
+      expect(btn.textContent).not.toMatch(/Low gravity penalty|High W\/CdA cuts through wind|Big absolute watts/i);
+    }
 
     // Clicking a rider in a Top-5 list follows them and shows the Following banner.
     expect(screen.queryByLabelText('Followed rider')).toBeNull();

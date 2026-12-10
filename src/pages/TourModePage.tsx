@@ -86,133 +86,60 @@ function ordinal(n: number): string {
 
 export type AdvantageMode = 'climb' | 'solo' | 'mixed';
 
-export interface PelotonMeans {
-  massKg: number;
-  powerWkg: number;
-  cda: number;
-  powerPerCda: number;
-  mechanicalPowerW: number;
+export interface RiderMetrics {
+  primaryRatio: string;
+  context: string;
 }
 
-export interface RiderAdvantage {
-  metrics: string;
-  reason: string;
-}
-
-export function explainRiderAdvantage(
+export function formatRiderMetrics(
   phys: Pick<ArchetypeRider, 'massKg' | 'powerWkg' | 'cda' | 'powerPerCda' | 'mechanicalPowerW'>,
-  pelotonMeans: PelotonMeans,
   mode: AdvantageMode,
-  settings: Pick<ArchetypeSettings, 'lockMass' | 'lockCda' | 'lockPower'>,
-): RiderAdvantage {
+  settings: Pick<ArchetypeSettings, 'lockMass' | 'lockCda' | 'lockPower' | 'bikeMassKg'>,
+): RiderMetrics {
   const massStr = `${phys.massKg.toFixed(1)} kg`;
-  const wkgStr = `${phys.powerWkg.toFixed(2)} W/kg`;
-  const wCdaStr = `${Math.round(phys.powerPerCda)} W/m²`;
-  const cdaStr = `CdA ${phys.cda.toFixed(3)} m²`;
   const wattsStr = `${Math.round(phys.mechanicalPowerW)} W`;
+  const systemWkg = phys.mechanicalPowerW / (phys.massKg + settings.bikeMassKg);
+  const sysWkgStr = `${systemWkg.toFixed(2)} W/kg sys`;
+  const wkgStr = `${phys.powerWkg.toFixed(2)} W/kg`;
+  const wCdaStr = `${Math.round(phys.powerPerCda)} W/CdA`;
 
   if (settings.lockMass && settings.lockCda) {
     return {
-      metrics: `${massStr} · ${wkgStr}`,
-      reason: 'All physical traits locked equal',
+      primaryRatio: 'All equal',
+      context: `${massStr} · ${wattsStr}`,
     };
   }
 
   if (settings.lockMass && !settings.lockCda) {
     return {
-      metrics: `${cdaStr} · ${wCdaStr}`,
-      reason:
-        phys.cda <= pelotonMeans.cda
-          ? 'Smaller frontal area (lower CdA)'
-          : 'Larger frontal area (higher CdA)',
-    };
-  }
-
-  if (settings.lockCda && !settings.lockMass) {
-    const metrics = `${massStr} · ${wkgStr} · ${wattsStr}`;
-    if (settings.lockPower) {
-      return {
-        metrics,
-        reason:
-          mode === 'solo'
-            ? 'Lower mass reduces rolling and climb cost'
-            : 'Higher W/kg on climbs at equal drag',
-      };
-    }
-    if (mode === 'solo') {
-      return {
-        metrics,
-        reason:
-          phys.mechanicalPowerW > pelotonMeans.mechanicalPowerW + 1
-            ? 'More absolute watts at equal drag'
-            : 'Higher W/kg on climbs at equal drag',
-      };
-    }
-    return {
-      metrics,
-      reason:
-        phys.powerWkg > pelotonMeans.powerWkg + 0.01
-          ? 'Higher W/kg on climbs at equal drag'
-          : 'More absolute watts at equal drag',
+      primaryRatio: wCdaStr,
+      context: `CdA ${phys.cda.toFixed(3)} m² · ${wattsStr}`,
     };
   }
 
   if (mode === 'climb') {
-    const metrics = `${massStr} · ${wkgStr}`;
-    if (phys.powerWkg > pelotonMeans.powerWkg + 0.01) {
-      return {
-        metrics,
-        reason:
-          phys.massKg < pelotonMeans.massKg - 4
-            ? 'Low gravity penalty on steep climbs'
-            : 'High W/kg with compact aero drag',
-      };
-    }
     return {
-      metrics,
-      reason:
-        phys.powerPerCda > pelotonMeans.powerPerCda
-          ? 'High W/CdA with equal W/kg'
-          : 'Compact aero drag at equal W/kg',
+      primaryRatio: sysWkgStr,
+      context: `${massStr} · ${wkgStr}`,
     };
   }
 
   if (mode === 'solo') {
-    const metrics = `${massStr} · ${wCdaStr}`;
-    if (settings.lockPower) {
+    if (settings.lockCda) {
       return {
-        metrics,
-        reason:
-          phys.cda < pelotonMeans.cda
-            ? 'Equal watts; smaller CdA cuts wind'
-            : 'High W/CdA cuts through wind alone',
+        primaryRatio: wattsStr,
+        context: `${massStr} · ${sysWkgStr}`,
       };
     }
     return {
-      metrics,
-      reason:
-        phys.mechanicalPowerW > pelotonMeans.mechanicalPowerW + 15
-          ? 'Big absolute watts outpace extra drag'
-          : 'High W/CdA cuts through wind alone',
+      primaryRatio: wCdaStr,
+      context: `${massStr} · ${wattsStr} · ${phys.cda.toFixed(3)} m²`,
     };
   }
 
-  const metrics = `${massStr} · ${wkgStr} · ${wCdaStr}`;
-  if (
-    phys.powerWkg >= pelotonMeans.powerWkg - 0.05 &&
-    phys.powerPerCda >= pelotonMeans.powerPerCda - 5
-  ) {
-    return {
-      metrics,
-      reason: 'Balances climbing W/kg and solo W/CdA',
-    };
-  }
   return {
-    metrics,
-    reason:
-      phys.powerWkg > pelotonMeans.powerWkg
-        ? 'Strong W/kg with low frontal drag'
-        : 'High W/CdA with manageable climb mass',
+    primaryRatio: `${sysWkgStr} · ${wCdaStr}`,
+    context: `${massStr} · ${wattsStr}`,
   };
 }
 
@@ -1248,15 +1175,7 @@ export function TourModePage() {
     const riders = data.riders.map((r) =>
       buildRider('All-Rounder', r.heightM, r.massKg, outcome.reference, deferredModel.settings),
     );
-    const n = Math.max(1, riders.length);
-    const means: PelotonMeans = {
-      massKg: riders.reduce((s, x) => s + x.massKg, 0) / n,
-      powerWkg: riders.reduce((s, x) => s + x.powerWkg, 0) / n,
-      cda: riders.reduce((s, x) => s + x.cda, 0) / n,
-      powerPerCda: riders.reduce((s, x) => s + x.powerPerCda, 0) / n,
-      mechanicalPowerW: riders.reduce((s, x) => s + x.mechanicalPowerW, 0) / n,
-    };
-    return { riders, means };
+    return { riders };
   }, [data, outcome, deferredModel.settings]);
 
   const gapPoints = emptyGroups();
@@ -1879,37 +1798,43 @@ export function TourModePage() {
                       const bestTop5 = stageOutcome.bunchFinish ? [] : ranking.slice(0, 5);
                       const isTT = isTimeTrial(selectedStage);
 
+                      const bikeStr = `${activeSettings.bikeMassKg.toFixed(1)} kg`;
+                      const bunchStr = deferredModel.bunchPct.toFixed(1);
+
                       const bestWhy = (() => {
                         if (stageOutcome.bunchFinish) {
                           return allLocked
                             ? 'Mass and drag are locked equal across all riders.'
-                            : `Flats are sheltered (<${deferredModel.bunchPct.toFixed(1)}%) and no climb splits the bunch.`;
+                            : `Flats are sheltered (<${bunchStr}%) and no climb splits the bunch.`;
                         }
                         if (!isTT && inBunch) {
                           if (activeSettings.lockMass && !activeSettings.lockCda) {
-                            return 'Mass is equal, so climbs open gaps via frontal area (CdA).';
+                            return `Flats are sheltered (<${bunchStr}%) and mass is equal, so climbs open gaps via W/CdA.`;
                           }
                           if (activeSettings.lockCda) {
-                            return `Flats are sheltered (<${deferredModel.bunchPct.toFixed(1)}%) and CdA is equal, so climbs reward W/kg.`;
+                            return `Flats are sheltered (<${bunchStr}%) and CdA is equal, so climbs decide — ordered by system W/kg (rider + ${bikeStr} bike).`;
                           }
                           if (stageOutcome.bestType === 'Climber') {
-                            return `Flats are sheltered (<${deferredModel.bunchPct.toFixed(1)}%), so gaps open on climbs where high W/kg wins.`;
+                            return `Flats are sheltered (<${bunchStr}%), so climbs decide — ordered by system W/kg (rider + ${bikeStr} bike).`;
                           }
                           if (stageOutcome.bestType === 'All-Rounder') {
-                            return `Flats are sheltered (<${deferredModel.bunchPct.toFixed(1)}%), so moderate climbs balance W/kg and CdA.`;
+                            return `Flats are sheltered (<${bunchStr}%), so climbs balance system W/kg (rider + ${bikeStr} bike) and W/CdA.`;
                           }
-                          return `Flats are sheltered (<${deferredModel.bunchPct.toFixed(1)}%), and gradients reward sustained power.`;
+                          return `Flats are sheltered (<${bunchStr}%), and rolling gradients favor high W/CdA.`;
                         }
                         if (activeSettings.lockMass && !activeSettings.lockCda) {
-                          return 'Every rider rides alone at equal mass, so lower CdA decides.';
+                          return 'Every rider rides alone at equal mass — ordered by power-to-drag ratio (W/CdA).';
+                        }
+                        if (activeSettings.lockCda) {
+                          return `Every rider rides in the wind at equal CdA — ordered by absolute watts (W) and system W/kg (rider + ${bikeStr} bike).`;
                         }
                         if (stageOutcome.bestType === 'Climber') {
-                          return 'Every rider rides solo, and steep climbing makes W/kg decisive.';
+                          return `Every rider rides solo, and steep climbing decides — ordered by system W/kg (rider + ${bikeStr} bike).`;
                         }
                         if (stageOutcome.bestType === 'All-Rounder') {
-                          return 'Every rider rides solo across varied terrain balancing W/kg and W/CdA.';
+                          return `Every rider rides in the wind across varied terrain — ordered by system W/kg (rider + ${bikeStr} bike) and W/CdA.`;
                         }
-                        return 'Every rider fights the wind alone, favoring high W/CdA and sustained power.';
+                        return 'Every rider rides in the wind — ordered by power-to-drag ratio (W/CdA) and climbing W/kg sys.';
                       })();
 
                       const watchMode: AdvantageMode = stageBreakaway
@@ -1929,11 +1854,11 @@ export function TourModePage() {
                         : 'Fastest solo · Top 5';
                       const watchWhy = stageBreakaway
                         ? stageBreakaway.type === 'Rouleur'
-                          ? `Strongest solo engines among rouleurs — high W/CdA builds a lead from km ${stageBreakaway.attackKm.toFixed(0)} that survives the climbs.`
+                          ? `Strongest solo engines among ${ARCHETYPE_STYLE[stageBreakaway.type].plural.toLowerCase()} — higher W/CdA builds the lead from km ${stageBreakaway.attackKm.toFixed(0)} on flat and rolling roads.`
                           : stageBreakaway.type === 'All-Rounder'
-                            ? `Strongest solo engines among all-rounders — balanced W/CdA and W/kg holds off the bunch from km ${stageBreakaway.attackKm.toFixed(0)}.`
-                            : `Strongest solo engines among climbers — high W/kg holds a winning lead over the climbs from km ${stageBreakaway.attackKm.toFixed(0)}.`
-                        : 'No solo attack holds off the bunch on this stage, but these 5 riders set the fastest unassisted pace across the full route.';
+                            ? `Strongest solo engines among ${ARCHETYPE_STYLE[stageBreakaway.type].plural.toLowerCase()} — balanced W/CdA and W/kg sys holds off the bunch from km ${stageBreakaway.attackKm.toFixed(0)}.`
+                            : `Strongest solo engines among ${ARCHETYPE_STYLE[stageBreakaway.type].plural.toLowerCase()} — higher W/kg sys (rider + ${bikeStr} bike) holds the lead over climbs from km ${stageBreakaway.attackKm.toFixed(0)}.`
+                        : 'No solo attack holds off the bunch on this stage, but these 5 riders set the fastest unassisted pace (W/CdA and W/kg sys) across the full route.';
 
                       const anyEstimatedInTop5 = [...bestTop5, ...watchTop5].some(
                         (x) => x.rider.massEstimated,
@@ -1950,15 +1875,9 @@ export function TourModePage() {
                             const rStyle = ARCHETYPE_STYLE[rType];
                             const selected = rider.name === selectedName;
                             const phys = riderPhysics?.riders[index];
-                            const advantage =
-                              phys && riderPhysics
-                                ? explainRiderAdvantage(
-                                    phys,
-                                    riderPhysics.means,
-                                    mode,
-                                    activeSettings,
-                                  )
-                                : null;
+                            const metrics = phys
+                              ? formatRiderMetrics(phys, mode, activeSettings)
+                              : null;
                             return (
                               <li key={rider.name}>
                                 <button
@@ -1998,11 +1917,18 @@ export function TourModePage() {
                                       {gapS < 0.5 ? fastestLabel : formatGap(gapS)}
                                     </span>
                                   </div>
-                                  {advantage && (
-                                    <div className="mt-0.5 pl-8 text-xs tabular-nums text-fg-muted">
-                                      <span className="text-fg-subtle">{advantage.metrics}</span>
-                                      <span aria-hidden="true"> &middot; </span>
-                                      <span>{advantage.reason}</span>
+                                  {metrics && (
+                                    <div className="mt-0.5 pl-8 text-xs tabular-nums">
+                                      <span className="font-medium text-fg tabular-nums">
+                                        {metrics.primaryRatio}
+                                      </span>
+                                      <span aria-hidden="true" className="text-fg-muted">
+                                        {' '}
+                                        &middot;{' '}
+                                      </span>
+                                      <span className="text-fg-muted tabular-nums">
+                                        {metrics.context}
+                                      </span>
                                     </div>
                                   )}
                                 </button>
