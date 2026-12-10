@@ -38,7 +38,7 @@ import {
   type Breakaway,
   type BreakawayRules,
 } from '../tdf/breakaway';
-import { computeTour, riderId, type TourRider } from '../tdf/tourResults';
+import { computeTour, riderId, type StageOutcome, type TourRider } from '../tdf/tourResults';
 
 /** Validated (dataviz validate_palette, dark, all pairs) against the app surface #12161f. */
 const ARCHETYPE_STYLE: Record<
@@ -402,43 +402,50 @@ function StageProfileChart({
   const breakColor = breakaway ? ARCHETYPE_STYLE[breakaway.type].color : CHART_COLORS.elevationStroke;
   return (
     <figure>
-      {breakaway && (
-        <div
-          aria-label="Stage profile legend"
-          className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-fg-muted"
-        >
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="inline-block h-3 w-4 rounded-sm border"
-              style={{
-                backgroundColor: `${breakColor}26`,
-                borderColor: `${breakColor}80`,
-              }}
-            />
-            Valid attack window
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="inline-block h-3.5 w-0 border-l-2 border-dashed"
-              style={{ borderColor: breakColor }}
-            />
-            Best attack km ({breakaway.attackKm.toFixed(0)} km)
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="inline-block h-3 w-3 rounded-full border-[1.5px]"
-              style={{
-                backgroundColor: CHART_COLORS.tooltipBg,
-                borderColor: CHART_COLORS.elevationStroke,
-              }}
-            />
-            Categorized climbs
-          </span>
-        </div>
-      )}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+        <h3 className="text-sm font-semibold text-fg">
+          {isTimeTrial(stage)
+            ? 'Stage elevation profile'
+            : 'Stage profile & breakaway attack windows'}
+        </h3>
+        {breakaway && (
+          <div
+            aria-label="Stage profile legend"
+            className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-fg-muted"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="inline-block h-3 w-4 rounded-sm border"
+                style={{
+                  backgroundColor: `${breakColor}26`,
+                  borderColor: `${breakColor}80`,
+                }}
+              />
+              Valid attack window
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="inline-block h-3.5 w-0 border-l-2 border-dashed"
+                style={{ borderColor: breakColor }}
+              />
+              Best attack km ({breakaway.attackKm.toFixed(0)} km)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="inline-block h-3 w-3 rounded-full border-[1.5px]"
+                style={{
+                  backgroundColor: CHART_COLORS.tooltipBg,
+                  borderColor: CHART_COLORS.elevationStroke,
+                }}
+              />
+              Categorized climbs
+            </span>
+          </div>
+        )}
+      </div>
       <div className="h-48 rounded-[20px] border border-border bg-surface-alt/40 p-3">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
@@ -620,7 +627,7 @@ function RiderScatter({ points, x, y }: RiderScatterProps) {
   );
 }
 
-/** Where a break pays on a stage, with a bar scaled to the Tour's biggest margin. */
+/** Where a breakaway survives on a stage, with a bar scaled to the Tour's biggest margin. */
 function BreakawayCell({
   breakaway,
   maxMarginS,
@@ -630,7 +637,7 @@ function BreakawayCell({
 }) {
   if (!breakaway)
     return (
-      <span className="text-fg-subtle" aria-label="No break pays">
+      <span className="text-fg-subtle" aria-label="No break survives">
         &ndash;
       </span>
     );
@@ -668,11 +675,10 @@ function BreakLeadChart({
   const data = breakaway.lead.map((p) => ({ km: Number(p.km.toFixed(1)), s: Math.round(p.s) }));
   const color = ARCHETYPE_STYLE[breakaway.type].color;
   return (
-    <figure className="mt-3">
-      <figcaption className="mb-1 text-xs text-fg-muted">
-        Lead of the {ARCHETYPE_STYLE[breakaway.type].plural.toLowerCase()} break over the closest
-        chasing group
-      </figcaption>
+    <figure className="mt-4">
+      <h3 className="mb-2 text-sm font-semibold text-fg">
+        Breakaway lead over the closest chasing group
+      </h3>
       <div className="h-32 rounded-2xl border border-border bg-surface-alt/40 p-2">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
@@ -767,20 +773,20 @@ function AloneOrBunch({ bunch, solo, breakaway, inBunch }: AloneOrBunchProps) {
       </table>
       <p className="text-sm leading-relaxed text-fg-muted">
         {!inBunch ? (
-          'Turn on the bunch to see where a break pays.'
+          'Turn on the bunch to see where a break survives.'
         ) : breakaway ? (
           <>
-            A break of {name} pays best from km {breakaway.attackKm.toFixed(0)}, the dashed line.
-            Riding alone from there, they finish {formatGap(breakaway.marginS).slice(1)} ahead of
-            the closest chasing group. That is {breakaway.secondsPerKm.toFixed(2)} s for every km
-            alone, and {Math.round((100 * breakaway.marginS) / breakaway.peakS)}% of the biggest
-            lead they hold on the way. The shading shows every attack point that also passes the
-            rules.
+            A break of {name} survives best from km {breakaway.attackKm.toFixed(0)}, the dashed
+            line. Riding alone from there, they finish {formatGap(breakaway.marginS).slice(1)}{' '}
+            ahead of the closest chasing group. That is {breakaway.secondsPerKm.toFixed(2)} s for
+            every km alone, and {Math.round((100 * breakaway.marginS) / breakaway.peakS)}% of the
+            biggest lead they hold on the way. The shading shows every attack point that also
+            passes the rules.
           </>
         ) : (
           <>
-            No break pays on this stage. Either no type rides faster alone than the bunch, or the
-            lead it builds shrinks too much on the climbs before the finish, or it is worth too
+            No break survives on this stage. Either no type rides faster alone than the bunch, or
+            the lead it builds shrinks too much on the climbs before the finish, or it gains too
             little per km.
           </>
         )}
@@ -799,62 +805,198 @@ const BREAKAWAY_PRESETS: {
   { id: 'permissive', label: 'Permissive', rules: { keepFraction: 0.5, minSecondsPerKm: 0.1 } },
 ];
 
-function BreakawayVerdictStrip({
+function StageVerdictStrip({
+  stage,
+  stageOutcome,
+  soloOutcome,
   breakaway,
   rules,
+  inBunch,
+  bunchPct,
 }: {
+  stage: TourStage;
+  stageOutcome: StageOutcome;
+  soloOutcome: StageOutcome;
   breakaway: Breakaway | null;
   rules: BreakawayRules;
+  inBunch: boolean;
+  bunchPct: number;
 }) {
+  const isTT = isTimeTrial(stage);
+  const isRoadBunchFinish = !isTT && inBunch && stageOutcome.bunchFinish;
+  const winner = stageOutcome.bestType;
+  const winnerStyle = ARCHETYPE_STYLE[winner];
+  const otherTypes = ARCHETYPE_ORDER.filter((n) => n !== winner).sort(
+    (a, b) => stageOutcome.typeGapS[a] - stageOutcome.typeGapS[b],
+  );
+  const gapLine = otherTypes
+    .map((n) => {
+      const gap = stageOutcome.typeGapS[n];
+      return gap < 0.5
+        ? `Tied with ${ARCHETYPE_STYLE[n].plural}`
+        : `${formatGap(gap)} vs ${ARCHETYPE_STYLE[n].plural}`;
+    })
+    .join(' · ');
+  const soloWinner = soloOutcome.bunchFinish
+    ? 'All equal'
+    : ARCHETYPE_STYLE[soloOutcome.bestType].plural;
+
   const requiredKeepPct = Math.round(rules.keepFraction * 100);
   const keptPct = breakaway
     ? Math.round((100 * breakaway.marginS) / Math.max(breakaway.peakS, 1e-6))
     : null;
-  const passed = breakaway !== null;
-  const badgeClass = passed
-    ? 'border-accent/40 bg-accent/15 text-accent-ink'
+  const breakSurvives = inBunch && !isTT && breakaway !== null;
+  const breakBadgeText = isTT
+    ? 'Time trial'
+    : !inBunch
+      ? 'Bunch off'
+      : breakSurvives
+        ? 'Survives'
+        : 'No break';
+  const breakBadgeClass = breakSurvives
+    ? 'border-emerald-600/30 bg-emerald-500/15 text-emerald-800 dark:border-emerald-400/35 dark:text-emerald-300'
     : 'border-border bg-surface text-fg-subtle';
-  const badgeText = passed ? 'Pass' : 'No break';
 
   return (
-    <div aria-label="Breakaway rule verdict" className="mt-4 grid gap-3 sm:grid-cols-2">
-      <div className="rounded-2xl border border-border bg-surface-alt/50 px-3.5 py-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-fg">Survives the climbs</span>
-          <span
-            className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}
-          >
-            {badgeText}
-          </span>
+    <div
+      aria-label="Stage verdict summary"
+      className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-2"
+    >
+      <div className="flex flex-col justify-between rounded-[20px] border border-border bg-surface-alt/50 px-4 py-3.5">
+        <div>
+          <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
+            1 &middot; Rider Type Suited
+          </div>
+          {isRoadBunchFinish ? (
+            <>
+              <div className="mt-1.5 flex items-center gap-2 text-sm font-bold text-fg sm:text-base">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-accent"
+                />
+                <span>Bunch finish (Sprint)</span>
+              </div>
+              <div className="mt-1 text-xs tabular-nums text-fg-muted">
+                No climb exceeds {bunchPct.toFixed(1)}%
+              </div>
+            </>
+          ) : stageOutcome.bunchFinish ? (
+            <>
+              <div className="mt-1.5 flex items-center gap-2 text-sm font-bold text-fg sm:text-base">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-accent"
+                />
+                <span>
+                  All types equal{' '}
+                  <span className="font-normal text-fg-muted">
+                    {isTT ? '(time trial)' : '(every rider solo)'}
+                  </span>
+                </span>
+              </div>
+              <div className="mt-1 text-xs text-fg-muted">
+                Locked settings produce identical stage times
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mt-1.5 flex items-center gap-2 text-sm font-bold text-fg sm:text-base">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: winnerStyle.color }}
+                />
+                <span>
+                  {winnerStyle.plural}{' '}
+                  <span className="font-normal text-fg-muted">
+                    {isTT ? '(time trial)' : inBunch ? '(in the bunch)' : '(every rider solo)'}
+                  </span>
+                </span>
+              </div>
+              <div className="mt-1 text-xs tabular-nums text-fg-muted">{gapLine}</div>
+            </>
+          )}
         </div>
-        <div className="mt-1 text-sm font-semibold tabular-nums text-fg">
-          {breakaway
-            ? `Kept ${keptPct}% of peak lead`
-            : 'Breaks lose too much lead on climbs or get caught'}
-        </div>
-        <div className="mt-0.5 text-xs tabular-nums text-fg-muted">
-          Requires &ge;{requiredKeepPct}% of peak lead to the finish
-        </div>
+        {!isTT && inBunch && (
+          <div className="mt-1.5 text-xs text-fg-subtle">Solo fastest: {soloWinner}</div>
+        )}
       </div>
 
-      <div className="rounded-2xl border border-border bg-surface-alt/50 px-3.5 py-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-fg">Pays for the effort</span>
-          <span
-            className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badgeClass}`}
-          >
-            {badgeText}
-          </span>
+      <div className="flex flex-col justify-between rounded-[20px] border border-border bg-surface-alt/50 px-4 py-3.5">
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
+              2 &middot; Breakaway Verdict
+            </span>
+            <span
+              className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${breakBadgeClass}`}
+            >
+              {breakBadgeText}
+            </span>
+          </div>
+          {isTT ? (
+            <>
+              <div className="mt-1.5 text-sm font-bold text-fg sm:text-base">
+                Every rider rides solo
+              </div>
+              <div className="mt-1 text-xs text-fg-muted">
+                Breakaways apply only to mass-start road stages.
+              </div>
+            </>
+          ) : !inBunch ? (
+            <>
+              <div className="mt-1.5 text-sm font-bold text-fg sm:text-base">
+                Breakaway test paused
+              </div>
+              <div className="mt-1 text-xs text-fg-muted">
+                Turn on &ldquo;The bunch&rdquo; in the sidebar to test solo attacks.
+              </div>
+            </>
+          ) : breakaway ? (
+            <>
+              <div className="mt-1.5 flex items-center gap-2 text-sm font-bold text-fg sm:text-base">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: ARCHETYPE_STYLE[breakaway.type].color }}
+                />
+                <span>
+                  {ARCHETYPE_STYLE[breakaway.type].plural} break survives &middot; from km{' '}
+                  {breakaway.attackKm.toFixed(0)}
+                </span>
+              </div>
+              <div className="mt-1 text-xs tabular-nums text-fg-muted">
+                {formatGap(breakaway.marginS)} at finish &middot;{' '}
+                {breakaway.secondsPerKm.toFixed(2)} s/km &middot; keeps {keptPct}% of peak
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mt-1.5 text-sm font-bold text-fg sm:text-base">
+                No breakaway survives
+              </div>
+              <div className="mt-1 text-xs text-fg-muted">
+                Breaks either get caught on the climbs or earn less than{' '}
+                {rules.minSecondsPerKm.toFixed(2)} s/km solo
+              </div>
+            </>
+          )}
         </div>
-        <div className="mt-1 text-sm font-semibold tabular-nums text-fg">
-          {breakaway
-            ? `${breakaway.secondsPerKm.toFixed(2)} s/km · ${formatGap(breakaway.marginS)} lead`
-            : 'No solo attack earns enough time per km'}
-        </div>
-        <div className="mt-0.5 text-xs tabular-nums text-fg-muted">
-          Requires &ge;{rules.minSecondsPerKm.toFixed(2)} s/km solo &middot; &ge;
-          {MIN_BREAK_MARGIN_S} s clear
-        </div>
+        {!isTT && inBunch && (
+          <div className="mt-1.5 text-xs tabular-nums text-fg-subtle">
+            {breakaway ? (
+              <>
+                &#10003; Holds climbs (&ge;{requiredKeepPct}%) &middot; &#10003; Earns per km (&ge;
+                {rules.minSecondsPerKm.toFixed(2)} s/km)
+              </>
+            ) : (
+              <>
+                Requires &ge;{requiredKeepPct}% peak kept &middot; &ge;
+                {rules.minSecondsPerKm.toFixed(2)} s/km &middot; &ge;{MIN_BREAK_MARGIN_S} s clear
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1097,13 +1239,13 @@ export function TourModePage() {
           Tour de France &middot; 2022–2027 &middot; 126 Stages
         </p>
         <h1 className="mb-2.5 text-3xl font-bold tracking-[-0.025em] text-fg sm:text-[40px] sm:leading-[1.08]">
-          Which riders suit which stage?
+          Which rider type suits each stage &mdash; and when do breakaways survive?
         </h1>
         <p className="text-base leading-relaxed text-fg-muted">
-          Pick a Tour de France from 2022 to 2027. Every rider on the start list rides every stage
-          at the same relative effort, with their own height and weight. The gaps that open up come
-          from body size and the road, and nothing else. Lock any variable to hold it equal for
-          everyone.
+          Every rider on the 2022&ndash;2027 Tour start lists rides all 21 stages at the same
+          relative effort, with their own height and mass. For each stage, the model answers two
+          questions: which rider type is fastest (in the bunch or alone), and whether a solo
+          breakaway can survive the climbs and beat the peloton.
         </p>
       </header>
 
@@ -1356,66 +1498,81 @@ export function TourModePage() {
             </p>
           ) : (
             <>
-              <section
-                aria-label="Tour summary"
-                className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-              >
-                <div className="rounded-[20px] border border-border bg-surface px-4 py-3">
-                  <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
-                    Tour &amp; Peloton
+              <div className="flex flex-col gap-3">
+                <section
+                  aria-label="Tour summary"
+                  className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+                >
+                  <div className="rounded-[20px] border border-border bg-surface px-4 py-3">
+                    <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
+                      Tour &amp; Peloton
+                    </div>
+                    <div className="mt-1 text-base font-bold tabular-nums text-fg">{year} Tour</div>
+                    <div className="text-xs text-fg-subtle">
+                      {data.riders.length} riders
+                      {data.startListYear !== year ? ` (${data.startListYear} list)` : ''}
+                    </div>
                   </div>
-                  <div className="mt-1 text-base font-bold tabular-nums text-fg">{year} Tour</div>
-                  <div className="text-xs text-fg-subtle">
-                    {data.riders.length} riders
-                    {data.startListYear !== year ? ` (${data.startListYear} list)` : ''}
+                  <div className="rounded-[20px] border border-border bg-surface px-4 py-3">
+                    <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
+                      Fastest on Most Stages
+                    </div>
+                    <div className="mt-1 text-base font-bold tabular-nums text-fg">
+                      {leadingType}
+                    </div>
+                    <div className="text-xs tabular-nums text-fg-subtle">
+                      {inBunch ? 'in the bunch' : 'solo'} &middot; {stageSummary.Climber}C &middot;{' '}
+                      {stageSummary['All-Rounder']}AR &middot; {stageSummary.Rouleur}R
+                      {stageSummary.bunch > 0 ? ` · ${stageSummary.bunch} bunch` : ''}
+                    </div>
                   </div>
-                </div>
-                <div className="rounded-[20px] border border-border bg-surface px-4 py-3">
-                  <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
-                    Fastest on Most Stages
+                  <div className="rounded-[20px] border border-border bg-surface px-4 py-3">
+                    <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
+                      Race Mode
+                    </div>
+                    <div className="mt-1 text-base font-bold tabular-nums text-fg">
+                      {inBunch ? `Bunch (<${bunchPct.toFixed(1)}%)` : 'Every rider solo'}
+                    </div>
+                    <div className="text-xs text-fg-subtle">
+                      {stageSummary.bunch > 0
+                        ? `${stageSummary.bunch} bunch finishes`
+                        : 'All stages split riders'}
+                    </div>
                   </div>
-                  <div className="mt-1 text-base font-bold tabular-nums text-fg">
-                    {leadingType}
-                  </div>
-                  <div className="text-xs tabular-nums text-fg-subtle">
-                    {inBunch ? 'in the bunch' : 'solo'} &middot; {stageSummary.Climber}C &middot;{' '}
-                    {stageSummary['All-Rounder']}AR &middot; {stageSummary.Rouleur}R
-                    {stageSummary.bunch > 0 ? ` · ${stageSummary.bunch} bunch` : ''}
-                  </div>
-                </div>
-                <div className="rounded-[20px] border border-border bg-surface px-4 py-3">
-                  <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
-                    Race Mode
-                  </div>
-                  <div className="mt-1 text-base font-bold tabular-nums text-fg">
-                    {inBunch ? `Bunch (<${bunchPct.toFixed(1)}%)` : 'Every rider solo'}
-                  </div>
-                  <div className="text-xs text-fg-subtle">
-                    {stageSummary.bunch > 0
-                      ? `${stageSummary.bunch} bunch finishes`
-                      : 'All stages split riders'}
-                  </div>
-                </div>
-                <div className="rounded-[20px] border border-border bg-surface px-4 py-3">
-                  <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
-                    {selectedRider ? 'Following Rider' : 'Breakaways'}
-                  </div>
-                  <div className="mt-1 truncate text-base font-bold tabular-nums text-fg">
-                    {selectedRider
-                      ? selectedRider.name
-                      : inBunch
-                        ? `${stageSummary.breakaways} of ${stageCount} pay`
+                  <div className="rounded-[20px] border border-border bg-surface px-4 py-3">
+                    <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-fg-muted">
+                      Breakaways
+                    </div>
+                    <div className="mt-1 truncate text-base font-bold tabular-nums text-fg">
+                      {inBunch
+                        ? `${stageSummary.breakaways} of ${stageCount} survive`
                         : 'Disabled in solo'}
+                    </div>
+                    <div className="truncate text-xs text-fg-subtle">
+                      {inBunch ? 'Stages where a solo break survives' : 'Turn on bunch to test'}
+                    </div>
                   </div>
-                  <div className="truncate text-xs text-fg-subtle">
-                    {selectedRider
-                      ? `${typeOf(selectedRider)} · ${selectedRider.massKg.toFixed(1)} kg`
-                      : inBunch
-                        ? 'Stages with valid attack'
-                        : 'Turn on bunch to test'}
+                </section>
+                {selectedRider && (
+                  <div
+                    aria-label="Followed rider"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-full border border-accent/40 bg-accent/10 px-4 py-2 text-xs text-fg"
+                  >
+                    <span className="tabular-nums">
+                      <span className="font-semibold text-accent-ink">Following:</span>{' '}
+                      <span className="font-semibold text-fg">{selectedRider.name}</span> &middot;{' '}
+                      {typeOf(selectedRider)} &middot; {selectedRider.massKg.toFixed(1)} kg
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedName(null)}
+                      className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-fg-muted transition-colors hover:border-accent hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      Clear
+                    </button>
                   </div>
-                </div>
-              </section>
+                )}
+              </div>
 
               {selectedStage && stageOutcome && (
                 <section
@@ -1489,15 +1646,21 @@ export function TourModePage() {
                       <span className="mt-1 block text-fg-subtle">Note: {selectedStage.note}</span>
                     )}
                   </p>
+                  <StageVerdictStrip
+                    stage={selectedStage}
+                    stageOutcome={stageOutcome}
+                    soloOutcome={outcome.solo[safeStage]!}
+                    breakaway={stageBreakaway}
+                    rules={deferredRules}
+                    inBunch={inBunch}
+                    bunchPct={deferredModel.bunchPct}
+                  />
                   <StageProfileChart
                     stage={selectedStage}
                     breakaway={stageBreakaway}
                     hoveredKm={hoveredKm}
                     onHoverKm={setHoveredKm}
                   />
-                  {inBunch && !isTimeTrial(selectedStage) && (
-                    <BreakawayVerdictStrip breakaway={stageBreakaway} rules={deferredRules} />
-                  )}
                   {stageBreakaway && (
                     <BreakLeadChart
                       breakaway={stageBreakaway}

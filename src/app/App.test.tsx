@@ -11,7 +11,11 @@ function renderAt(hash: string) {
 describe('App', () => {
   it('opens on Tour Mode', () => {
     renderAt('#/');
-    expect(screen.getByRole('heading', { name: /which riders suit which stage/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {
+        name: /which rider type suits each stage.*when do breakaways survive/i,
+      }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /tour mode/i })).toHaveAttribute('aria-current', 'page');
   });
 
@@ -67,7 +71,11 @@ describe('App', () => {
 
     await user.click(brandLink);
 
-    expect(screen.getByRole('heading', { name: /which riders suit which stage/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {
+        name: /which rider type suits each stage.*when do breakaways survive/i,
+      }),
+    ).toBeInTheDocument();
     expect(brandLink.className).not.toContain('bg-accent');
   });
 });

@@ -37,7 +37,9 @@ describe('TourModePage', () => {
   it('defaults to the 2027 Tour using the 2026 start list and shows Fick VO2max estimates', async () => {
     renderPage();
     expect(
-      screen.getByRole('heading', { name: /which riders suit which stage/i }),
+      screen.getByRole('heading', {
+        name: /which rider type suits each stage.*when do breakaways survive/i,
+      }),
     ).toBeInTheDocument();
     const table = await stageTable('2027');
     expect(within(table).getAllByRole('row').slice(1)).toHaveLength(21);
@@ -92,7 +94,7 @@ describe('TourModePage', () => {
     await expect.poll(() => spread().join() !== inBunch.join(), { timeout: 15000 }).toBe(true);
   }, 30000);
 
-  it('shows where a break pays only while riders ride in the bunch', async () => {
+  it('shows where a break survives only while riders ride in the bunch', async () => {
     renderPage();
     const table = await selectYear2025();
     expect(within(table).queryByRole('columnheader', { name: /suits best/i })).toBeNull();
@@ -103,7 +105,7 @@ describe('TourModePage', () => {
     expect(within(flatRow).getByText(/from km \d+/)).toBeInTheDocument();
     // Time trials are always ridden alone, so there is no break.
     const ittRow = within(table).getAllByRole('row')[5]!; // 2025 stage 5
-    expect(within(ittRow).getByLabelText(/no break pays/i)).toBeInTheDocument();
+    expect(within(ittRow).getByLabelText(/no break survives/i)).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText(/ride in the bunch/i));
     await expect
       .poll(() => within(table).queryByRole('columnheader', { name: /breakaway/i }), {
@@ -220,11 +222,11 @@ describe('TourModePage', () => {
     }
   }, 45000);
 
-  it('provides Breakaway strictness presets, collapsible fine-tune rules, and a 2-rule verdict strip', async () => {
+  it('renders the 2-card stage verdict strip above the chart across road, TT, and preset changes', async () => {
     renderPage();
     await stageSection('2027');
 
-    // Switch to 2025 Stage 3 (flat stage where a breakaway passes by default).
+    // Switch to 2025 Stage 3 (flat stage where a breakaway survives by default).
     fireEvent.click(screen.getByRole('button', { name: '2025' }));
     await stageSection('2025');
     fireEvent.change(screen.getByLabelText(/select stage/i), { target: { value: '2' } });
@@ -242,29 +244,42 @@ describe('TourModePage', () => {
     const details = screen.getByText(/fine-tune rules/i).closest('details')!;
     expect(details).not.toHaveAttribute('open');
 
-    // Verdict strip shows both rules passing on Stage 3 under Standard.
-    const verdict = screen.getByLabelText(/breakaway rule verdict/i);
-    expect(within(verdict).getByText(/survives the climbs/i)).toBeInTheDocument();
-    expect(within(verdict).getByText(/pays for the effort/i)).toBeInTheDocument();
-    expect(within(verdict).getByText(/kept \d+% of peak lead/i)).toBeInTheDocument();
-    expect(within(verdict).getByText(/s\/km · \+/i)).toBeInTheDocument();
+    // Stage verdict strip sits above the Stage profile & breakaway attack windows heading.
+    const verdict = screen.getByLabelText(/stage verdict summary/i);
+    const chartHeading = screen.getByRole('heading', {
+      name: /stage profile & breakaway attack windows/i,
+    });
+    expect(
+      verdict.compareDocumentPosition(chartHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Card 1 and Card 2 show rider suitability and breakaway survival on Stage 3 under Standard.
+    expect(within(verdict).getByText(/1 · rider type suited/i)).toBeInTheDocument();
+    expect(within(verdict).getByText(/2 · breakaway verdict/i)).toBeInTheDocument();
+    expect(within(verdict).getByText('Survives')).toBeInTheDocument();
+    expect(within(verdict).getByText(/rouleurs break survives · from km/i)).toBeInTheDocument();
+    expect(within(verdict).getByText(/holds climbs \(≥75%\)/i)).toBeInTheDocument();
+    expect(within(verdict).getByText(/earns per km \(≥0\.25 s\/km\)/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /breakaway lead over the closest chasing group/i }),
+    ).toBeInTheDocument();
 
     // Switching to Strict updates the rule thresholds in the verdict strip.
     fireEvent.click(strictBtn);
     expect(strictBtn).toHaveAttribute('aria-pressed', 'true');
     expect(standardBtn).toHaveAttribute('aria-pressed', 'false');
     await expect
-      .poll(() => within(verdict).getByText(/requires ≥85% of peak lead/i))
+      .poll(() => within(verdict).getByText(/holds climbs \(≥85%\)/i))
       .toBeInTheDocument();
-    expect(within(verdict).getByText(/requires ≥0\.40 s\/km solo/i)).toBeInTheDocument();
+    expect(within(verdict).getByText(/earns per km \(≥0\.40 s\/km\)/i)).toBeInTheDocument();
 
     // Switching to Permissive updates thresholds to 50% / 0.10 s/km.
     fireEvent.click(permissiveBtn);
     expect(permissiveBtn).toHaveAttribute('aria-pressed', 'true');
     await expect
-      .poll(() => within(verdict).getByText(/requires ≥50% of peak lead/i))
+      .poll(() => within(verdict).getByText(/holds climbs \(≥50%\)/i))
       .toBeInTheDocument();
-    expect(within(verdict).getByText(/requires ≥0\.10 s\/km solo/i)).toBeInTheDocument();
+    expect(within(verdict).getByText(/earns per km \(≥0\.10 s\/km\)/i)).toBeInTheDocument();
 
     // Opening Fine-tune rules reveals sliders and editing one switches to Custom.
     fireEvent.click(within(details).getByText(/fine-tune rules/i));
@@ -279,18 +294,60 @@ describe('TourModePage', () => {
     expect(permissiveBtn).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('Custom')).toBeInTheDocument();
     await expect
-      .poll(() => within(verdict).queryByText(/requires ≥0\.95 s\/km solo/i), { timeout: 15000 })
+      .poll(() => within(verdict).queryByText(/≥0\.95 s\/km/i), {
+        timeout: 15000,
+      })
       .not.toBeNull();
 
-    // On 2025 Stage 14 (summit finish), no breakaway pays under the rules.
+    // On 2025 Stage 14 (summit finish), no breakaway survives under the rules.
     fireEvent.change(screen.getByLabelText(/select stage/i), { target: { value: '13' } });
     expect(screen.getByRole('heading', { name: /^stage 14:/i })).toBeInTheDocument();
     await expect
-      .poll(() => within(verdict).queryAllByText('No break').length, { timeout: 15000 })
-      .toBe(2);
+      .poll(() => within(verdict).queryByText('No break'), { timeout: 15000 })
+      .not.toBeNull();
+    expect(within(verdict).getByText(/no breakaway survives/i)).toBeInTheDocument();
     expect(
-      within(verdict).getByText(/breaks lose too much lead on climbs or get caught/i),
+      within(verdict).getByText(/breaks either get caught on the climbs or earn less than/i),
     ).toBeInTheDocument();
+    expect(
+      within(verdict).getByText(/requires ≥50% peak kept · ≥0\.95 s\/km · ≥10 s clear/i),
+    ).toBeInTheDocument();
+
+    // On 2025 Stage 5 (Time trial), Card 1 shows TT winner and Card 2 shows Time trial / solo.
+    fireEvent.change(screen.getByLabelText(/select stage/i), { target: { value: '4' } });
+    expect(screen.getByRole('heading', { name: /^stage 5:/i })).toBeInTheDocument();
+    expect(within(verdict).getByText(/1 · rider type suited/i)).toBeInTheDocument();
+    expect(within(verdict).getByText(/\(time trial\)/i)).toBeInTheDocument();
+    expect(within(verdict).getByText('Time trial')).toBeInTheDocument();
+    expect(within(verdict).getByText(/every rider rides solo/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^stage elevation profile$/i })).toBeInTheDocument();
+  }, 30000);
+
+  it('keeps Breakaways visible in Tour summary and shows Following banner with Clear when a rider is selected', async () => {
+    renderPage();
+    await stageSection('2027');
+
+    const summary = screen.getByLabelText('Tour summary');
+    expect(within(summary).getByText('Breakaways')).toBeInTheDocument();
+    expect(within(summary).getByText(/\d+ of 21 survive/)).toBeInTheDocument();
+
+    const riderSelect = screen.getByLabelText(/follow a rider/i) as HTMLSelectElement;
+    const firstOption = Array.from(riderSelect.options).find((o) => o.value !== '');
+    expect(firstOption).toBeDefined();
+    fireEvent.change(riderSelect, { target: { value: firstOption!.value } });
+
+    // Breakaways KPI card remains visible in Tour summary.
+    expect(within(summary).getByText('Breakaways')).toBeInTheDocument();
+    expect(within(summary).getByText(/\d+ of 21 survive/)).toBeInTheDocument();
+
+    // Contextual Following banner renders with Clear button.
+    const banner = screen.getByLabelText('Followed rider');
+    expect(banner.textContent).toContain(`Following: ${firstOption!.value}`);
+    const clearBtn = within(banner).getByRole('button', { name: 'Clear' });
+    fireEvent.click(clearBtn);
+
+    expect(screen.queryByLabelText('Followed rider')).toBeNull();
+    expect(riderSelect.value).toBe('');
   }, 30000);
 
   it('updates the Breakaways header KPI tile immediately when custom Fine-tune rules sliders change', async () => {
@@ -302,7 +359,7 @@ describe('TourModePage', () => {
     expect(within(summary).getByText(/in the bunch/i)).toBeInTheDocument();
 
     const breakawayTileText = () => summary.textContent ?? '';
-    const initialMatch = breakawayTileText().match(/(\d+) of 21 pay/);
+    const initialMatch = breakawayTileText().match(/(\d+) of 21 survive/);
     expect(initialMatch).not.toBeNull();
     const initialCount = Number(initialMatch![1]);
     expect(initialCount).toBeGreaterThan(0);
@@ -316,7 +373,7 @@ describe('TourModePage', () => {
 
     await expect
       .poll(() => {
-        const m = (summary.textContent ?? '').match(/(\d+) of 21 pay/);
+        const m = (summary.textContent ?? '').match(/(\d+) of 21 survive/);
         return m ? Number(m[1]) : -1;
       })
       .toBeLessThan(initialCount);
@@ -330,7 +387,7 @@ describe('TourModePage', () => {
     });
     await expect
       .poll(() => {
-        const m = (summary.textContent ?? '').match(/(\d+) of 21 pay/);
+        const m = (summary.textContent ?? '').match(/(\d+) of 21 survive/);
         return m ? Number(m[1]) : -1;
       })
       .toBeGreaterThanOrEqual(initialCount);
