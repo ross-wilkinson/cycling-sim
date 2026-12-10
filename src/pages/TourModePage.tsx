@@ -18,7 +18,12 @@ import {
 } from 'recharts';
 import { useCourseContext } from '../context/courseContext';
 import { CHART_COLORS } from '../styles/chartTheme';
-import { DEFAULT_ARCHETYPE_SETTINGS, buildRider, type ArchetypeSettings } from '../tdf/archetypeModel';
+import {
+  DEFAULT_ARCHETYPE_SETTINGS,
+  buildRider,
+  type ArchetypeRider,
+  type ArchetypeSettings,
+} from '../tdf/archetypeModel';
 import { DEFAULT_FICK_ASSUMPTIONS, computeFickCardioEstimate } from '../physics/vo2';
 import { ARCHETYPE_ORDER, type ArchetypeName } from '../tdf/kmeans';
 import {
@@ -77,6 +82,138 @@ function ordinal(n: number): string {
   const tens = n % 100;
   const suffix = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
   return `${n}${suffix}`;
+}
+
+export type AdvantageMode = 'climb' | 'solo' | 'mixed';
+
+export interface PelotonMeans {
+  massKg: number;
+  powerWkg: number;
+  cda: number;
+  powerPerCda: number;
+  mechanicalPowerW: number;
+}
+
+export interface RiderAdvantage {
+  metrics: string;
+  reason: string;
+}
+
+export function explainRiderAdvantage(
+  phys: Pick<ArchetypeRider, 'massKg' | 'powerWkg' | 'cda' | 'powerPerCda' | 'mechanicalPowerW'>,
+  pelotonMeans: PelotonMeans,
+  mode: AdvantageMode,
+  settings: Pick<ArchetypeSettings, 'lockMass' | 'lockCda' | 'lockPower'>,
+): RiderAdvantage {
+  const massStr = `${phys.massKg.toFixed(1)} kg`;
+  const wkgStr = `${phys.powerWkg.toFixed(2)} W/kg`;
+  const wCdaStr = `${Math.round(phys.powerPerCda)} W/m²`;
+  const cdaStr = `CdA ${phys.cda.toFixed(3)} m²`;
+  const wattsStr = `${Math.round(phys.mechanicalPowerW)} W`;
+
+  if (settings.lockMass && settings.lockCda) {
+    return {
+      metrics: `${massStr} · ${wkgStr}`,
+      reason: 'All physical traits locked equal',
+    };
+  }
+
+  if (settings.lockMass && !settings.lockCda) {
+    return {
+      metrics: `${cdaStr} · ${wCdaStr}`,
+      reason:
+        phys.cda <= pelotonMeans.cda
+          ? 'Smaller frontal area (lower CdA)'
+          : 'Larger frontal area (higher CdA)',
+    };
+  }
+
+  if (settings.lockCda && !settings.lockMass) {
+    const metrics = `${massStr} · ${wkgStr} · ${wattsStr}`;
+    if (settings.lockPower) {
+      return {
+        metrics,
+        reason:
+          mode === 'solo'
+            ? 'Lower mass reduces rolling and climb cost'
+            : 'Higher W/kg on climbs at equal drag',
+      };
+    }
+    if (mode === 'solo') {
+      return {
+        metrics,
+        reason:
+          phys.mechanicalPowerW > pelotonMeans.mechanicalPowerW + 1
+            ? 'More absolute watts at equal drag'
+            : 'Higher W/kg on climbs at equal drag',
+      };
+    }
+    return {
+      metrics,
+      reason:
+        phys.powerWkg > pelotonMeans.powerWkg + 0.01
+          ? 'Higher W/kg on climbs at equal drag'
+          : 'More absolute watts at equal drag',
+    };
+  }
+
+  if (mode === 'climb') {
+    const metrics = `${massStr} · ${wkgStr}`;
+    if (phys.powerWkg > pelotonMeans.powerWkg + 0.01) {
+      return {
+        metrics,
+        reason:
+          phys.massKg < pelotonMeans.massKg - 4
+            ? 'Low gravity penalty on steep climbs'
+            : 'High W/kg with compact aero drag',
+      };
+    }
+    return {
+      metrics,
+      reason:
+        phys.powerPerCda > pelotonMeans.powerPerCda
+          ? 'High W/CdA with equal W/kg'
+          : 'Compact aero drag at equal W/kg',
+    };
+  }
+
+  if (mode === 'solo') {
+    const metrics = `${massStr} · ${wCdaStr}`;
+    if (settings.lockPower) {
+      return {
+        metrics,
+        reason:
+          phys.cda < pelotonMeans.cda
+            ? 'Equal watts; smaller CdA cuts wind'
+            : 'High W/CdA cuts through wind alone',
+      };
+    }
+    return {
+      metrics,
+      reason:
+        phys.mechanicalPowerW > pelotonMeans.mechanicalPowerW + 15
+          ? 'Big absolute watts outpace extra drag'
+          : 'High W/CdA cuts through wind alone',
+    };
+  }
+
+  const metrics = `${massStr} · ${wkgStr} · ${wCdaStr}`;
+  if (
+    phys.powerWkg >= pelotonMeans.powerWkg - 0.05 &&
+    phys.powerPerCda >= pelotonMeans.powerPerCda - 5
+  ) {
+    return {
+      metrics,
+      reason: 'Balances climbing W/kg and solo W/CdA',
+    };
+  }
+  return {
+    metrics,
+    reason:
+      phys.powerWkg > pelotonMeans.powerWkg
+        ? 'Strong W/kg with low frontal drag'
+        : 'High W/CdA with manageable climb mass',
+  };
 }
 
 interface SliderProps {
@@ -1030,6 +1167,8 @@ export function TourModePage() {
   const set = <K extends keyof ArchetypeSettings>(key: K, value: ArchetypeSettings[K]) =>
     setSettings((prev) => ({ ...prev, [key]: value }));
   const riderSelectId = useId();
+  const bestCardHeadingId = useId();
+  const watchCardHeadingId = useId();
 
   useEffect(() => {
     let live = true;
@@ -1104,13 +1243,29 @@ export function TourModePage() {
   const selectedRider = data?.riders.find((r) => r.name === selectedName) ?? null;
   const selectedIndex = data && selectedRider ? data.riders.indexOf(selectedRider) : -1;
 
+  const riderPhysics = useMemo(() => {
+    if (!data || !outcome) return null;
+    const riders = data.riders.map((r) =>
+      buildRider('All-Rounder', r.heightM, r.massKg, outcome.reference, deferredModel.settings),
+    );
+    const n = Math.max(1, riders.length);
+    const means: PelotonMeans = {
+      massKg: riders.reduce((s, x) => s + x.massKg, 0) / n,
+      powerWkg: riders.reduce((s, x) => s + x.powerWkg, 0) / n,
+      cda: riders.reduce((s, x) => s + x.cda, 0) / n,
+      powerPerCda: riders.reduce((s, x) => s + x.powerPerCda, 0) / n,
+      mechanicalPowerW: riders.reduce((s, x) => s + x.mechanicalPowerW, 0) / n,
+    };
+    return { riders, means };
+  }, [data, outcome, deferredModel.settings]);
+
   const gapPoints = emptyGroups();
-  const ranking: { rider: TourRider; gapS: number }[] = [];
+  const ranking: { rider: TourRider; index: number; gapS: number }[] = [];
   if (data && stageOutcome) {
     const best = stageOutcome.timesS[stageOutcome.bestRider]!;
     data.riders.forEach((r, i) => {
       const gapS = stageOutcome.timesS[i]! - best;
-      ranking.push({ rider: r, gapS });
+      ranking.push({ rider: r, index: i, gapS });
       gapPoints[typeOf(r)].push({
         name: r.name,
         team: r.team,
@@ -1123,6 +1278,20 @@ export function TourModePage() {
       });
     });
     ranking.sort((a, b) => a.gapS - b.gapS);
+  }
+
+  const showWatchCard = Boolean(data && selectedStage && inBunch && !isTimeTrial(selectedStage));
+  const watchSoloOutcome = outcome && selectedStage ? outcome.solo[safeStage]! : null;
+  const watchRanking: { rider: TourRider; index: number; gapS: number }[] = [];
+  if (showWatchCard && data && watchSoloOutcome) {
+    const candidates = data.riders
+      .map((r, i) => ({ rider: r, index: i, timeS: watchSoloOutcome.timesS[i]! }))
+      .filter(({ rider }) => !stageBreakaway || typeOf(rider) === stageBreakaway.type);
+    candidates.sort((a, b) => a.timeS - b.timeS);
+    const bestSolo = candidates[0]?.timeS ?? 0;
+    for (const c of candidates.slice(0, 5)) {
+      watchRanking.push({ rider: c.rider, index: c.index, gapS: c.timeS - bestSolo });
+    }
   }
 
   const bodyPoints = emptyGroups();
@@ -1678,51 +1847,278 @@ export function TourModePage() {
                     />
                   )}
 
-                  <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_240px]">
-                    <div>
-                      <h3 className="mb-2 text-sm font-semibold text-fg">
-                        Every rider: time behind the best-suited rider
-                      </h3>
-                      <TypeLegend />
-                      <div className="mt-2 h-80 rounded-[20px] border border-border bg-surface-alt/40 p-3">
-                        <RiderScatter
-                          points={gapPoints}
-                          x={{
-                            label: 'Body mass (kg)',
-                            unit: ' kg',
-                            domain: [50, 90],
-                            ticks: [50, 60, 70, 80, 90],
-                          }}
-                          y={{ unit: ' min' }}
-                        />
-                      </div>
+                  <div className="mt-6">
+                    <h3 className="mb-2 text-sm font-semibold text-fg">
+                      Every rider: time behind the best-suited rider
+                    </h3>
+                    <TypeLegend />
+                    <div className="mt-2 h-80 rounded-[20px] border border-border bg-surface-alt/40 p-3">
+                      <RiderScatter
+                        points={gapPoints}
+                        x={{
+                          label: 'Body mass (kg)',
+                          unit: ' kg',
+                          domain: [50, 90],
+                          ticks: [50, 60, 70, 80, 90],
+                        }}
+                        y={{ unit: ' min' }}
+                      />
                     </div>
-                    <div>
-                      <h3 className="mb-2 text-sm font-semibold text-fg">Best suited</h3>
-                      <ol className="flex flex-col gap-1 text-sm">
-                        {ranking.slice(0, 10).map(({ rider, gapS }, k) => (
-                          <li
-                            key={rider.name}
-                            className="flex items-baseline justify-between gap-2"
+
+                    {(() => {
+                      const activeSettings = deferredModel.settings;
+                      const allLocked =
+                        activeSettings.lockMass && activeSettings.lockCda;
+                      const modeFor = (o: StageOutcome): AdvantageMode =>
+                        o.bestType === 'Rouleur'
+                          ? 'solo'
+                          : o.bestType === 'All-Rounder'
+                            ? 'mixed'
+                            : 'climb';
+                      const bestMode = modeFor(stageOutcome);
+                      const bestTop5 = stageOutcome.bunchFinish ? [] : ranking.slice(0, 5);
+                      const isTT = isTimeTrial(selectedStage);
+
+                      const bestWhy = (() => {
+                        if (stageOutcome.bunchFinish) {
+                          return allLocked
+                            ? 'Mass and drag are locked equal across all riders.'
+                            : `Flats are sheltered (<${deferredModel.bunchPct.toFixed(1)}%) and no climb splits the bunch.`;
+                        }
+                        if (!isTT && inBunch) {
+                          if (activeSettings.lockMass && !activeSettings.lockCda) {
+                            return 'Mass is equal, so climbs open gaps via frontal area (CdA).';
+                          }
+                          if (activeSettings.lockCda) {
+                            return `Flats are sheltered (<${deferredModel.bunchPct.toFixed(1)}%) and CdA is equal, so climbs reward W/kg.`;
+                          }
+                          if (stageOutcome.bestType === 'Climber') {
+                            return `Flats are sheltered (<${deferredModel.bunchPct.toFixed(1)}%), so gaps open on climbs where high W/kg wins.`;
+                          }
+                          if (stageOutcome.bestType === 'All-Rounder') {
+                            return `Flats are sheltered (<${deferredModel.bunchPct.toFixed(1)}%), so moderate climbs balance W/kg and CdA.`;
+                          }
+                          return `Flats are sheltered (<${deferredModel.bunchPct.toFixed(1)}%), and gradients reward sustained power.`;
+                        }
+                        if (activeSettings.lockMass && !activeSettings.lockCda) {
+                          return 'Every rider rides alone at equal mass, so lower CdA decides.';
+                        }
+                        if (stageOutcome.bestType === 'Climber') {
+                          return 'Every rider rides solo, and steep climbing makes W/kg decisive.';
+                        }
+                        if (stageOutcome.bestType === 'All-Rounder') {
+                          return 'Every rider rides solo across varied terrain balancing W/kg and W/CdA.';
+                        }
+                        return 'Every rider fights the wind alone, favoring high W/CdA and sustained power.';
+                      })();
+
+                      const watchMode: AdvantageMode = stageBreakaway
+                        ? stageBreakaway.type === 'Rouleur'
+                          ? 'solo'
+                          : stageBreakaway.type === 'All-Rounder'
+                            ? 'mixed'
+                            : 'climb'
+                        : watchSoloOutcome
+                          ? modeFor(watchSoloOutcome)
+                          : 'solo';
+                      const watchSoloBunch = Boolean(watchSoloOutcome?.bunchFinish);
+                      const watchTop5 = watchSoloBunch ? [] : watchRanking;
+
+                      const watchTitle = stageBreakaway
+                        ? `${ARCHETYPE_STYLE[stageBreakaway.type].plural} to watch · Top 5`
+                        : 'Fastest solo · Top 5';
+                      const watchWhy = stageBreakaway
+                        ? stageBreakaway.type === 'Rouleur'
+                          ? `Strongest solo engines among rouleurs — high W/CdA builds a lead from km ${stageBreakaway.attackKm.toFixed(0)} that survives the climbs.`
+                          : stageBreakaway.type === 'All-Rounder'
+                            ? `Strongest solo engines among all-rounders — balanced W/CdA and W/kg holds off the bunch from km ${stageBreakaway.attackKm.toFixed(0)}.`
+                            : `Strongest solo engines among climbers — high W/kg holds a winning lead over the climbs from km ${stageBreakaway.attackKm.toFixed(0)}.`
+                        : 'No solo attack holds off the bunch on this stage, but these 5 riders set the fastest unassisted pace across the full route.';
+
+                      const anyEstimatedInTop5 = [...bestTop5, ...watchTop5].some(
+                        (x) => x.rider.massEstimated,
+                      );
+
+                      const renderTop5Rows = (
+                        rows: { rider: TourRider; index: number; gapS: number }[],
+                        mode: AdvantageMode,
+                        fastestLabel: string,
+                      ) => (
+                        <ol className="mt-3 flex flex-col gap-1.5">
+                          {rows.map(({ rider, index, gapS }, k) => {
+                            const rType = typeOf(rider);
+                            const rStyle = ARCHETYPE_STYLE[rType];
+                            const selected = rider.name === selectedName;
+                            const phys = riderPhysics?.riders[index];
+                            const advantage =
+                              phys && riderPhysics
+                                ? explainRiderAdvantage(
+                                    phys,
+                                    riderPhysics.means,
+                                    mode,
+                                    activeSettings,
+                                  )
+                                : null;
+                            return (
+                              <li key={rider.name}>
+                                <button
+                                  type="button"
+                                  aria-pressed={selected}
+                                  onClick={() =>
+                                    setSelectedName(selected ? null : rider.name)
+                                  }
+                                  className={`w-full rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                                    selected
+                                      ? 'border-accent/60 bg-accent/15'
+                                      : 'border-transparent hover:border-border hover:bg-surface-hover/70'
+                                  }`}
+                                >
+                                  <div className="flex items-baseline justify-between gap-2 text-sm">
+                                    <span className="flex min-w-0 items-center gap-2">
+                                      <span className="w-4 shrink-0 text-xs font-semibold tabular-nums text-fg-subtle">
+                                        {k + 1}.
+                                      </span>
+                                      <span
+                                        aria-hidden="true"
+                                        className="inline-block h-2 w-2 shrink-0 rounded-full"
+                                        style={{ backgroundColor: rStyle.color }}
+                                      />
+                                      <span className="truncate font-medium text-fg">
+                                        {rider.name}
+                                        {rider.massEstimated && (
+                                          <span className="text-fg-subtle"> *</span>
+                                        )}
+                                      </span>
+                                    </span>
+                                    <span
+                                      className={`shrink-0 text-xs font-semibold tabular-nums ${
+                                        gapS < 0.5 ? 'text-accent-ink' : 'text-fg-muted'
+                                      }`}
+                                    >
+                                      {gapS < 0.5 ? fastestLabel : formatGap(gapS)}
+                                    </span>
+                                  </div>
+                                  {advantage && (
+                                    <div className="mt-0.5 pl-8 text-xs tabular-nums text-fg-muted">
+                                      <span className="text-fg-subtle">{advantage.metrics}</span>
+                                      <span aria-hidden="true"> &middot; </span>
+                                      <span>{advantage.reason}</span>
+                                    </div>
+                                  )}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      );
+
+                      return (
+                        <>
+                          <div
+                            className={`mt-5 grid grid-cols-1 gap-4 ${
+                              showWatchCard ? 'md:grid-cols-2' : ''
+                            }`}
                           >
-                            <span className="truncate text-fg">
-                              <span className="mr-1.5 tabular-nums text-fg-subtle">{k + 1}.</span>
-                              {rider.name}
-                              {rider.massEstimated && <span className="text-fg-subtle"> *</span>}
-                            </span>
-                            <span className="shrink-0 tabular-nums text-fg-muted">
-                              {formatGap(gapS)}
-                            </span>
-                          </li>
-                        ))}
-                      </ol>
-                      <p className="mt-2 text-xs text-fg-subtle">
-                        Stage time for the best-suited rider:{' '}
-                        {formatTime(stageOutcome.timesS[stageOutcome.bestRider]!)}.
-                        {ranking.slice(0, 10).some((x) => x.rider.massEstimated) &&
-                          ' * Mass estimated from height.'}
-                      </p>
-                    </div>
+                            <section
+                              aria-labelledby={bestCardHeadingId}
+                              className="rounded-[20px] border border-border bg-surface-alt/40 p-4"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <h4
+                                  id={bestCardHeadingId}
+                                  className="text-sm font-semibold text-fg"
+                                >
+                                  Best suited &middot; Top 5
+                                </h4>
+                                {!stageOutcome.bunchFinish && (
+                                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] font-medium text-fg-muted">
+                                    <span
+                                      aria-hidden="true"
+                                      className="inline-block h-2 w-2 rounded-full"
+                                      style={{
+                                        backgroundColor:
+                                          ARCHETYPE_STYLE[stageOutcome.bestType].color,
+                                      }}
+                                    />
+                                    {ARCHETYPE_STYLE[stageOutcome.bestType].plural}
+                                  </span>
+                                )}
+                              </div>
+                              {stageOutcome.bunchFinish ? (
+                                <p className="mt-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-xs leading-relaxed text-fg-muted">
+                                  {allLocked
+                                    ? `All ${data.riders.length} riders have identical mass, drag, and power under locked settings, so everyone finishes together.`
+                                    : !isTT && inBunch
+                                      ? `All ${data.riders.length} riders finish together in the bunch (no climb exceeds ${deferredModel.bunchPct.toFixed(1)}%). In the race, a sprint decides.`
+                                      : `All ${data.riders.length} riders finish on the exact same time under current settings.`}
+                                </p>
+                              ) : (
+                                <>
+                                  <p className="mt-1 text-xs leading-relaxed text-fg-muted">
+                                    {bestWhy}
+                                  </p>
+                                  {renderTop5Rows(bestTop5, bestMode, 'Fastest')}
+                                </>
+                              )}
+                            </section>
+
+                            {showWatchCard && (
+                              <section
+                                aria-labelledby={watchCardHeadingId}
+                                className="rounded-[20px] border border-border bg-surface-alt/40 p-4"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <h4
+                                    id={watchCardHeadingId}
+                                    className="flex items-center gap-2 text-sm font-semibold text-fg"
+                                  >
+                                    {stageBreakaway && (
+                                      <span
+                                        aria-hidden="true"
+                                        className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                                        style={{
+                                          backgroundColor:
+                                            ARCHETYPE_STYLE[stageBreakaway.type].color,
+                                        }}
+                                      />
+                                    )}
+                                    <span>{watchTitle}</span>
+                                  </h4>
+                                  <span
+                                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                                      stageBreakaway
+                                        ? 'border-emerald-600/30 bg-emerald-500/15 text-emerald-800 dark:border-emerald-400/35 dark:text-emerald-300'
+                                        : 'border-border bg-surface text-fg-subtle'
+                                    }`}
+                                  >
+                                    {stageBreakaway
+                                      ? `Breakaway from km ${stageBreakaway.attackKm.toFixed(0)}`
+                                      : 'No break survives'}
+                                  </span>
+                                </div>
+                                <p className="mt-1 text-xs leading-relaxed text-fg-muted">
+                                  {watchWhy}
+                                </p>
+                                {watchSoloBunch ? (
+                                  <p className="mt-3 rounded-xl border border-border bg-surface px-3 py-2.5 text-xs leading-relaxed text-fg-muted">
+                                    All {data.riders.length} riders post the exact same solo time
+                                    under locked settings.
+                                  </p>
+                                ) : (
+                                  renderTop5Rows(watchTop5, watchMode, 'Fastest solo')
+                                )}
+                              </section>
+                            )}
+                          </div>
+
+                          <p className="mt-2.5 text-xs text-fg-subtle">
+                            Stage time for the best-suited rider:{' '}
+                            {formatTime(stageOutcome.timesS[stageOutcome.bestRider]!)}.
+                            {anyEstimatedInTop5 && ' * Mass estimated from height.'}
+                          </p>
+                        </>
+                      );
+                    })()}
                   </div>
                 </section>
               )}

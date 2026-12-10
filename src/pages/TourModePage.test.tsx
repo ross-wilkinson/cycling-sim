@@ -1,7 +1,12 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { CourseProvider } from '../context/courseContext';
-import { TourModePage, elevationAxisBounds } from './TourModePage';
+import {
+  TourModePage,
+  elevationAxisBounds,
+  explainRiderAdvantage,
+  type PelotonMeans,
+} from './TourModePage';
 
 function renderPage() {
   return render(
@@ -457,5 +462,163 @@ describe('TourModePage', () => {
     fireEvent.click(aboutPowerBtn);
     expect(aboutPowerBtn).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText(/bigger riders make more power/i)).toBeNull();
+  }, 30000);
+
+  it('explains rider physical advantages accurately across climb, solo, mixed, and locked settings', () => {
+    const means: PelotonMeans = {
+      massKg: 68.0,
+      powerWkg: 5.5,
+      cda: 0.3,
+      powerPerCda: 1247,
+      mechanicalPowerW: 374,
+    };
+    const climber = {
+      massKg: 58.0,
+      powerWkg: 5.73,
+      cda: 0.275,
+      powerPerCda: 1208,
+      mechanicalPowerW: 332,
+    };
+    const rouleur = {
+      massKg: 78.0,
+      powerWkg: 5.31,
+      cda: 0.322,
+      powerPerCda: 1286,
+      mechanicalPowerW: 414,
+    };
+    const allRounder = {
+      massKg: 67.5,
+      powerWkg: 5.51,
+      cda: 0.295,
+      powerPerCda: 1261,
+      mechanicalPowerW: 372,
+    };
+
+    const unlocked = { lockMass: false, lockCda: false, lockPower: false };
+
+    expect(explainRiderAdvantage(climber, means, 'climb', unlocked)).toEqual({
+      metrics: '58.0 kg · 5.73 W/kg',
+      reason: 'Low gravity penalty on steep climbs',
+    });
+    expect(explainRiderAdvantage(rouleur, means, 'solo', unlocked)).toEqual({
+      metrics: '78.0 kg · 1286 W/m²',
+      reason: 'Big absolute watts outpace extra drag',
+    });
+    expect(explainRiderAdvantage(allRounder, means, 'mixed', unlocked)).toEqual({
+      metrics: '67.5 kg · 5.51 W/kg · 1261 W/m²',
+      reason: 'Balances climbing W/kg and solo W/CdA',
+    });
+
+    // Lock mass: equal mass, CdA differences remain.
+    expect(
+      explainRiderAdvantage(
+        { ...climber, massKg: 68.0, powerWkg: 5.5, mechanicalPowerW: 374, powerPerCda: 1360 },
+        means,
+        'climb',
+        { lockMass: true, lockCda: false, lockPower: false },
+      ),
+    ).toEqual({
+      metrics: 'CdA 0.275 m² · 1360 W/m²',
+      reason: 'Smaller frontal area (lower CdA)',
+    });
+
+    // Lock CdA: equal drag, mass/watts differences remain.
+    expect(
+      explainRiderAdvantage(
+        { ...rouleur, cda: 0.3, powerPerCda: 1380 },
+        means,
+        'solo',
+        { lockMass: false, lockCda: true, lockPower: false },
+      ),
+    ).toEqual({
+      metrics: '78.0 kg · 5.31 W/kg · 414 W',
+      reason: 'More absolute watts at equal drag',
+    });
+    expect(
+      explainRiderAdvantage(
+        { ...climber, cda: 0.3, powerPerCda: 1107 },
+        means,
+        'climb',
+        { lockMass: false, lockCda: true, lockPower: false },
+      ),
+    ).toEqual({
+      metrics: '58.0 kg · 5.73 W/kg · 332 W',
+      reason: 'Higher W/kg on climbs at equal drag',
+    });
+
+    // All three locked equal.
+    expect(
+      explainRiderAdvantage(
+        { massKg: 68.0, powerWkg: 5.5, cda: 0.3, powerPerCda: 1247, mechanicalPowerW: 374 },
+        means,
+        'climb',
+        { lockMass: true, lockCda: true, lockPower: true },
+      ),
+    ).toEqual({
+      metrics: '68.0 kg · 5.50 W/kg',
+      reason: 'All physical traits locked equal',
+    });
+  });
+
+  it('renders Top 5 Best suited and Rouleurs to watch with physical reasons, click-to-follow, and honest bunch finish', async () => {
+    renderPage();
+    await stageSection('2027');
+
+    // Switch to 2025 Stage 2 (Lauwin-Planque -> Boulogne-sur-Mer: splits on climbs + Rouleur break survives).
+    fireEvent.click(screen.getByRole('button', { name: '2025' }));
+    await stageSection('2025');
+    fireEvent.change(screen.getByLabelText(/select stage/i), { target: { value: '1' } });
+    expect(screen.getByRole('heading', { name: /^stage 2:/i })).toBeInTheDocument();
+
+    const bestHeading = screen.getByRole('heading', { name: /best suited · top 5/i });
+    const bestCard = bestHeading.closest('section')!;
+    const bestButtons = within(bestCard).getAllByRole('button');
+    expect(bestButtons).toHaveLength(5);
+    expect(bestButtons[0]!.textContent).toMatch(/Fastest/);
+    expect(bestButtons[0]!.textContent).toMatch(/kg/);
+
+    const watchHeading = screen.getByRole('heading', { name: /rouleurs to watch · top 5/i });
+    const watchCard = watchHeading.closest('section')!;
+    expect(within(watchCard).getByText(/breakaway from km/i)).toBeInTheDocument();
+    const watchButtons = within(watchCard).getAllByRole('button');
+    expect(watchButtons).toHaveLength(5);
+    expect(watchButtons[0]!.textContent).toMatch(/Fastest solo/);
+    expect(watchButtons[0]!.textContent).toMatch(/W\/m²/);
+
+    // Clicking a rider in a Top-5 list follows them and shows the Following banner.
+    expect(screen.queryByLabelText('Followed rider')).toBeNull();
+    fireEvent.click(watchButtons[0]!);
+    const banner = screen.getByLabelText('Followed rider');
+    expect(banner.textContent).toContain('Following:');
+    expect(watchButtons[0]).toHaveAttribute('aria-pressed', 'true');
+
+    // Clicking again unfollows them.
+    fireEvent.click(watchButtons[0]!);
+    expect(screen.queryByLabelText('Followed rider')).toBeNull();
+
+    // On 2025 Stage 8 (Saint-Méen-le-Grand – Laval, max smoothed gradient 5.2%), setting the bunch threshold to 6.0% produces a bunch finish,
+    // so Best suited reports the bunch finish instead of 5 arbitrary riders.
+    fireEvent.change(screen.getByLabelText(/select stage/i), { target: { value: '7' } });
+    expect(screen.getByRole('heading', { name: /^stage 8:/i })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/gaps open on climbs steeper than/i), {
+      target: { value: '6' },
+    });
+    const flatBestCard = () =>
+      screen.getByRole('heading', { name: /best suited · top 5/i }).closest('section')!;
+    await expect
+      .poll(() => within(flatBestCard()).queryAllByRole('button').length, { timeout: 15000 })
+      .toBe(0);
+    expect(
+      within(flatBestCard()).getByText(
+        /riders finish together in the bunch \(no climb exceeds 6\.0%\).*in the race, a sprint decides/i,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /rouleurs to watch · top 5/i })).toBeInTheDocument();
+
+    // On 2025 Stage 5 (Time trial), the watch card is omitted to avoid duplicating solo results.
+    fireEvent.change(screen.getByLabelText(/select stage/i), { target: { value: '4' } });
+    expect(screen.getByRole('heading', { name: /^stage 5:/i })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /to watch · top 5/i })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /fastest solo · top 5/i })).toBeNull();
   }, 30000);
 });
