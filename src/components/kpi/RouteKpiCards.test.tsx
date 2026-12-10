@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { RouteKpiCards } from './RouteKpiCards';
+import { formatDuration, RouteKpiCards } from './RouteKpiCards';
 import type { RouteSimulationResult } from '../../physics/simulate';
 
 const baseVo2 = { relativeVO2MlKgMin: 75, vo2maxRelativeMlKgMin: 83.3, vo2maxAbsoluteLMin: 4.75 };
@@ -46,5 +46,10 @@ describe('RouteKpiCards', () => {
   it('labels the result a tie when finish times are equal', () => {
     render(<RouteKpiCards result={makeResult({ winner: 'tie', marginS: 0 })} />);
     expect(screen.getByText('Tie Wins By')).toBeInTheDocument();
+  });
+
+  it('rounds durations before decomposing minutes/hours so seconds never hit 60', () => {
+    expect(formatDuration(59.6)).toBe('00:01:00');
+    expect(formatDuration(3599.6)).toBe('01:00:00');
   });
 });

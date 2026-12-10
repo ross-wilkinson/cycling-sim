@@ -1,13 +1,6 @@
 import type { RouteSimulationResult } from '../../physics/simulate';
 import type { VO2Profile } from '../../physics/vo2';
-
-function formatDuration(totalSeconds: number): string {
-  if (!Number.isFinite(totalSeconds)) return '—';
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = Math.round(totalSeconds % 60);
-  return [hours, minutes, seconds].map((n) => String(n).padStart(2, '0')).join(':');
-}
+import { formatDuration } from './RouteKpiCards';
 
 interface ComparisonTableProps {
   result: RouteSimulationResult;

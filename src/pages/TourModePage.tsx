@@ -119,28 +119,94 @@ interface VariableCardProps {
   lockLabel?: string;
   locked?: boolean;
   onLock?: (locked: boolean) => void;
+  collapsible?: boolean;
+  defaultOpen?: boolean;
+  summary?: string;
   children?: React.ReactNode;
 }
 
-function VariableCard({ title, why, lockLabel, locked, onLock, children }: VariableCardProps) {
+function VariableCard({
+  title,
+  why,
+  lockLabel,
+  locked,
+  onLock,
+  collapsible = false,
+  defaultOpen = true,
+  summary,
+  children,
+}: VariableCardProps) {
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [bodyOpen, setBodyOpen] = useState(defaultOpen);
+  const infoId = useId();
+  const bodyId = useId();
+
   return (
-    <section className="flex flex-col gap-3 rounded-[20px] border border-border bg-surface p-5">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold text-fg">{title}</h3>
-        {lockLabel && onLock && (
-          <label className="flex items-center gap-1.5 text-xs text-fg-muted">
-            <input
-              type="checkbox"
-              checked={locked}
-              onChange={(e) => onLock(e.target.checked)}
-              className="accent-accent"
+    <section className="flex flex-col gap-2.5 rounded-[20px] border border-border bg-surface p-4">
+      <div className="flex items-center justify-between gap-2">
+        {collapsible ? (
+          <button
+            type="button"
+            aria-expanded={bodyOpen}
+            aria-controls={bodyId}
+            onClick={() => setBodyOpen((o) => !o)}
+            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md text-left text-sm font-semibold text-fg transition-colors hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <ChevronDown
+              size={15}
+              aria-hidden="true"
+              className={`shrink-0 text-fg-muted transition-transform ${bodyOpen ? 'rotate-180' : ''}`}
             />
-            {lockLabel}
-          </label>
+            <span className="truncate">{title}</span>
+          </button>
+        ) : (
+          <h3 className="text-sm font-semibold text-fg">{title}</h3>
         )}
+        <div className="flex shrink-0 items-center gap-2">
+          {lockLabel && onLock && (
+            <label className="flex items-center gap-1.5 text-xs text-fg-muted">
+              <input
+                type="checkbox"
+                checked={locked}
+                onChange={(e) => onLock(e.target.checked)}
+                className="accent-accent"
+              />
+              {lockLabel}
+            </label>
+          )}
+          <button
+            type="button"
+            aria-expanded={infoOpen}
+            aria-controls={infoId}
+            aria-label={`About ${title}`}
+            title={`About ${title}`}
+            onClick={() => setInfoOpen((o) => !o)}
+            className={`inline-flex h-5 w-5 items-center justify-center rounded-full border text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              infoOpen
+                ? 'border-accent bg-accent/15 text-accent-ink'
+                : 'border-border bg-surface-alt text-fg-muted hover:border-accent/60 hover:text-fg'
+            }`}
+          >
+            ?
+          </button>
+        </div>
       </div>
-      <p className="text-xs leading-relaxed text-fg-muted">{why}</p>
-      {children}
+      {collapsible && !bodyOpen && summary && (
+        <p className="text-xs tabular-nums text-fg-subtle">{summary}</p>
+      )}
+      {infoOpen && (
+        <p
+          id={infoId}
+          className="rounded-xl bg-surface-alt/70 px-3 py-2 text-xs leading-relaxed text-fg-muted"
+        >
+          {why}
+        </p>
+      )}
+      {(!collapsible || bodyOpen) && (
+        <div id={collapsible ? bodyId : undefined} className="flex flex-col gap-2.5">
+          {children}
+        </div>
+      )}
     </section>
   );
 }
@@ -1041,8 +1107,8 @@ export function TourModePage() {
         </p>
       </header>
 
-      <div className="flex flex-col gap-8 lg:flex-row lg:gap-10">
-        <aside className="flex flex-col gap-4 lg:w-[340px] lg:shrink-0">
+      <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-10">
+        <aside className="thin-scrollbar flex flex-col gap-3.5 lg:sticky lg:top-[72px] lg:max-h-[calc(100vh-88px)] lg:w-[340px] lg:shrink-0 lg:overflow-y-auto lg:pr-1.5">
           <VariableCard
             title="Which Tour"
             why="Stage routes come from each year's GPX files. 2027 has no start list yet, so it uses the 2026 riders."
@@ -1258,6 +1324,9 @@ export function TourModePage() {
           <VariableCard
             title="Bike and tires"
             why="These are the same for every rider. They shift every time a little but barely change the gaps."
+            collapsible
+            defaultOpen={false}
+            summary={`${settings.bikeMassKg.toFixed(1)} kg · Crr ${settings.crr.toFixed(4)}`}
           >
             <Slider
               label="Bike mass"

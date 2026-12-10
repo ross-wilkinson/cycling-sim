@@ -5,11 +5,15 @@ import { PowerBreakdownChart } from '../charts/PowerBreakdownChart';
 import { StaticBreakdownChart } from '../charts/StaticBreakdownChart';
 import { VelocityPowerChart } from '../charts/VelocityPowerChart';
 import { ComparisonTable } from '../kpi/ComparisonTable';
-import { RouteKpiCards } from '../kpi/RouteKpiCards';
+import { formatDuration, RouteKpiCards } from '../kpi/RouteKpiCards';
 import { solveEquivalence } from '../../physics/equivalence';
 import { toRiderPhysicalParams, type RouteSimulationResult } from '../../physics/simulate';
 import type { RiderConfig } from '../../physics/types';
-import { computeFickCardioEstimate, DEFAULT_FICK_ASSUMPTIONS } from '../../physics/vo2';
+import {
+  computeFickCardioEstimate,
+  DEFAULT_FICK_ASSUMPTIONS,
+  type FickCardioEstimate,
+} from '../../physics/vo2';
 import type { Route } from '../../parsers/types';
 import { CHART_COLORS } from '../../styles/chartTheme';
 import type { Climb } from '../../tdf/tour';
@@ -23,14 +27,23 @@ interface SimulationResultsProps {
   climbs?: Climb[];
   rider1Name?: string;
   rider2Name?: string;
+  vo2FractionPct?: number;
+  onVo2FractionPctChange?: (pct: number) => void;
 }
 
-function formatDuration(totalSeconds: number): string {
-  if (!Number.isFinite(totalSeconds)) return '—';
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = Math.round(totalSeconds % 60);
-  return [hours, minutes, seconds].map((n) => String(n).padStart(2, '0')).join(':');
+export function computeRiderFick(
+  config: RiderConfig,
+  vo2FractionPct: number,
+): FickCardioEstimate {
+  const drivetrain = config.aero.drivetrainEfficiencyPct / 100;
+  const mechanicalPowerW =
+    config.physiology.metabolicPowerW * config.physiology.grossEfficiency * drivetrain;
+  return computeFickCardioEstimate(mechanicalPowerW, config.physiology.riderMassKg, {
+    ...DEFAULT_FICK_ASSUMPTIONS,
+    grossEfficiency: config.physiology.grossEfficiency,
+    drivetrainEfficiency: drivetrain,
+    fractionalUtilization: vo2FractionPct / 100,
+  });
 }
 
 /**
@@ -47,10 +60,14 @@ export function SimulationResults({
   climbs = [],
   rider1Name,
   rider2Name,
+  vo2FractionPct: controlledVo2FractionPct,
+  onVo2FractionPctChange,
 }: SimulationResultsProps) {
   const [powerViewRider, setPowerViewRider] = useState<'rider1' | 'rider2'>('rider1');
   const [hoveredKm, setHoveredKm] = useState<number | null>(null);
-  const [vo2FractionPct, setVo2FractionPct] = useState(85);
+  const [internalVo2FractionPct, setInternalVo2FractionPct] = useState(85);
+  const vo2FractionPct = controlledVo2FractionPct ?? internalVo2FractionPct;
+  const setVo2FractionPct = onVo2FractionPctChange ?? setInternalVo2FractionPct;
 
   const fvo2Id = useId();
   const isSingleSegment = route.points.length <= 2;
@@ -62,26 +79,8 @@ export function SimulationResults({
   );
 
   const [fick1, fick2, fickRiders] = useMemo(() => {
-    const frac = vo2FractionPct / 100;
-    const r1Drivetrain = rider1.aero.drivetrainEfficiencyPct / 100;
-    const r2Drivetrain = rider2.aero.drivetrainEfficiencyPct / 100;
-    const r1MechW =
-      rider1.physiology.metabolicPowerW * rider1.physiology.grossEfficiency * r1Drivetrain;
-    const r2MechW =
-      rider2.physiology.metabolicPowerW * rider2.physiology.grossEfficiency * r2Drivetrain;
-
-    const est1 = computeFickCardioEstimate(r1MechW, rider1.physiology.riderMassKg, {
-      ...DEFAULT_FICK_ASSUMPTIONS,
-      grossEfficiency: rider1.physiology.grossEfficiency,
-      drivetrainEfficiency: r1Drivetrain,
-      fractionalUtilization: frac,
-    });
-    const est2 = computeFickCardioEstimate(r2MechW, rider2.physiology.riderMassKg, {
-      ...DEFAULT_FICK_ASSUMPTIONS,
-      grossEfficiency: rider2.physiology.grossEfficiency,
-      drivetrainEfficiency: r2Drivetrain,
-      fractionalUtilization: frac,
-    });
+    const est1 = computeRiderFick(rider1, vo2FractionPct);
+    const est2 = computeRiderFick(rider2, vo2FractionPct);
     return [
       est1,
       est2,

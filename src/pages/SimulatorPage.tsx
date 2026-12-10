@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { ArrowLeftRight, Copy, Zap } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowDown, ArrowLeftRight, Copy, Zap } from 'lucide-react';
 import { CoursePanel } from '../components/course/CoursePanel';
+import { formatDuration } from '../components/kpi/RouteKpiCards';
 import {
   RiderParameterPanel,
   type RiderIdentityMeta,
 } from '../components/rider-panel/RiderParameterPanel';
-import { SimulationResults } from '../components/results/SimulationResults';
+import { computeRiderFick, SimulationResults } from '../components/results/SimulationResults';
 import { useCourseContext } from '../context/courseContext';
 import { useRiderOneConfig } from '../context/riderOneContext';
 import { useRiderTwoConfig } from '../context/riderTwoContext';
@@ -89,10 +90,55 @@ export function SimulatorPage() {
   });
   const [loadingDuelId, setLoadingDuelId] = useState<string | null>(null);
   const [activeDuelId, setActiveDuelId] = useState<string | null>(null);
+  const [vo2FractionPct, setVo2FractionPct] = useState(85);
 
   const result = useSimulationResult(rider1.config, rider2.config, activeRoute, {
     altitudeAdjustedAirDensity,
   });
+
+  const fick1 = useMemo(
+    () => computeRiderFick(rider1.config, vo2FractionPct),
+    [rider1.config, vo2FractionPct],
+  );
+  const fick2 = useMemo(
+    () => computeRiderFick(rider2.config, vo2FractionPct),
+    [rider2.config, vo2FractionPct],
+  );
+
+  const r1DisplayName =
+    rider1Meta.kind !== 'custom' || rider1Meta.name !== 'Custom' ? rider1Meta.name : undefined;
+  const r2DisplayName =
+    rider2Meta.kind !== 'custom' || rider2Meta.name !== 'Custom' ? rider2Meta.name : undefined;
+  const r1StripName = r1DisplayName ?? 'Rider 1';
+  const r2StripName = r2DisplayName ?? 'Rider 2';
+
+  const r1Wkg =
+    rider1.config.physiology.riderMassKg > 0
+      ? result.rider1.mechanicalPowerOutputW / rider1.config.physiology.riderMassKg
+      : null;
+  const r2Wkg =
+    rider2.config.physiology.riderMassKg > 0
+      ? result.rider2.mechanicalPowerOutputW / rider2.config.physiology.riderMassKg
+      : null;
+  const r1WkgLabel = r1Wkg !== null && Number.isFinite(r1Wkg) ? `${r1Wkg.toFixed(2)} W/kg` : '— W/kg';
+  const r2WkgLabel = r2Wkg !== null && Number.isFinite(r2Wkg) ? `${r2Wkg.toFixed(2)} W/kg` : '— W/kg';
+  const r1Vo2Label = Number.isFinite(fick1.vo2maxRelativeMlKgMin)
+    ? fick1.vo2maxRelativeMlKgMin.toFixed(1)
+    : '—';
+  const r2Vo2Label = Number.isFinite(fick2.vo2maxRelativeMlKgMin)
+    ? fick2.vo2maxRelativeMlKgMin.toFixed(1)
+    : '—';
+
+  const verdictText =
+    result.winner === 'tie'
+      ? 'Tie'
+      : `${result.winner === 'rider1' ? r1StripName : r2StripName} by ${formatDuration(result.marginS)}`;
+  const verdictPillClass =
+    result.winner === 'rider1'
+      ? 'border-rider1/35 bg-rider1/10 text-rider1'
+      : result.winner === 'rider2'
+        ? 'border-rider2/35 bg-rider2/10 text-rider2'
+        : 'border-border bg-surface-alt text-fg-muted';
 
   function handleSwapRiders() {
     const r1Cfg = rider1.config;
@@ -216,16 +262,16 @@ export function SimulatorPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:gap-5 sm:px-6 sm:py-6">
       {/* Apple HIG Header */}
       <header className="max-w-3xl">
-        <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-accent-ink">
+        <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-accent-ink">
           Head-to-Head Physics Simulator &middot; 2022–2027 Tour Data
         </p>
-        <h1 className="mb-2.5 text-3xl font-bold tracking-[-0.025em] text-fg sm:text-[40px] sm:leading-[1.08]">
+        <h1 className="mb-1.5 text-2xl font-bold tracking-[-0.025em] text-fg sm:text-[34px] sm:leading-[1.1]">
           Compare two riders on any course
         </h1>
-        <p className="text-base leading-relaxed text-fg-muted">
+        <p className="text-sm leading-relaxed text-fg-muted sm:text-[15px]">
           Load any 2022–2027 Tour de France stage, categorized climb, GPX file, or custom grade,
           then race two Tour riders or custom physiological builds solo head-to-head.
         </p>
@@ -233,7 +279,7 @@ export function SimulatorPage() {
 
       {/* Iconic Duels Quick-Launch Strip */}
       <section aria-label="Iconic duels">
-        <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-fg-muted">
+        <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-fg-muted">
           <Zap size={13} className="text-accent-ink" aria-hidden="true" />
           <span>Iconic Duels — 1-click scenarios</span>
         </div>
@@ -248,7 +294,7 @@ export function SimulatorPage() {
                 aria-pressed={active}
                 disabled={loading}
                 onClick={() => handleLaunchDuel(duel)}
-                className={`rounded-2xl border px-3.5 py-2.5 text-left transition-colors ${
+                className={`rounded-2xl border px-3.5 py-2 text-left transition-colors ${
                   active
                     ? 'border-accent bg-accent text-on-accent shadow-sm'
                     : 'border-border bg-surface hover:border-accent/60 hover:bg-surface-alt'
@@ -303,6 +349,76 @@ export function SimulatorPage() {
           </div>
         </div>
 
+        {/* Pinned Live Verdict Strip */}
+        <div
+          aria-label="Live simulation verdict"
+          className="z-30 grid grid-cols-2 items-center gap-x-3 gap-y-1 rounded-2xl border border-border/90 bg-surface/85 px-3 py-1.5 shadow-sm backdrop-blur-xl sm:sticky sm:top-[var(--navbar-height,58px)] sm:px-4 sm:py-2.5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-4"
+        >
+          {/* Left: Rider 1 (Blue) */}
+          <div className="order-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span
+                className="inline-block h-2 w-2 shrink-0 rounded-full bg-rider1"
+                aria-hidden="true"
+              />
+              <span className="truncate text-xs font-semibold text-fg">{r1StripName}</span>
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-[11px] tabular-nums leading-tight text-fg-muted sm:text-xs">
+              <span className="font-bold text-rider1">
+                {formatDuration(result.rider1.finishTimeS)}
+              </span>
+              <span>&middot;</span>
+              <span>{r1WkgLabel}</span>
+              <span className="hidden sm:inline">
+                &middot; {r1Vo2Label} VO<sub>2max</sub>
+              </span>
+            </div>
+          </div>
+
+          {/* Center: Live Gap Verdict + Details jump */}
+          <div className="order-3 col-span-2 flex min-w-0 items-center justify-between gap-2 border-t border-border/60 pt-1 md:order-2 md:col-span-1 md:max-w-[280px] md:justify-center md:border-t-0 md:pt-0 lg:max-w-[360px]">
+            <span
+              className={`min-w-0 truncate rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums sm:text-xs ${verdictPillClass}`}
+              title={verdictText}
+            >
+              {verdictText}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                document
+                  .getElementById('sim-results')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-surface-alt px-2.5 py-0.5 text-[11px] font-semibold text-fg-muted transition-colors hover:border-border-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:py-1 sm:text-xs"
+            >
+              Details
+              <ArrowDown size={12} aria-hidden="true" />
+            </button>
+          </div>
+
+          {/* Right: Rider 2 (Violet) */}
+          <div className="order-2 min-w-0 text-right md:order-3">
+            <div className="flex items-center justify-end gap-1.5">
+              <span className="truncate text-xs font-semibold text-fg">{r2StripName}</span>
+              <span
+                className="inline-block h-2 w-2 shrink-0 rounded-full bg-rider2"
+                aria-hidden="true"
+              />
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-baseline justify-end gap-x-1.5 text-[11px] tabular-nums leading-tight text-fg-muted sm:text-xs">
+              <span className="hidden sm:inline">
+                {r2Vo2Label} VO<sub>2max</sub> &middot;
+              </span>
+              <span>{r2WkgLabel}</span>
+              <span>&middot;</span>
+              <span className="font-bold text-rider2">
+                {formatDuration(result.rider2.finishTimeS)}
+              </span>
+            </div>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <RiderParameterPanel
             label="Rider 1"
@@ -328,16 +444,20 @@ export function SimulatorPage() {
       </section>
 
       {/* Full-Width Feature Results & Synchronized Charts */}
-      <SimulationResults
-        rider1={rider1.config}
-        rider2={rider2.config}
-        route={activeRoute}
-        result={result}
-        altitudeAdjustedAirDensity={altitudeAdjustedAirDensity}
-        climbs={activeClimbs}
-        rider1Name={rider1Meta.kind !== 'custom' || rider1Meta.name !== 'Custom' ? rider1Meta.name : undefined}
-        rider2Name={rider2Meta.kind !== 'custom' || rider2Meta.name !== 'Custom' ? rider2Meta.name : undefined}
-      />
+      <div id="sim-results" className="scroll-mt-[calc(var(--navbar-height,58px)+16px)]">
+        <SimulationResults
+          rider1={rider1.config}
+          rider2={rider2.config}
+          route={activeRoute}
+          result={result}
+          altitudeAdjustedAirDensity={altitudeAdjustedAirDensity}
+          climbs={activeClimbs}
+          rider1Name={r1DisplayName}
+          rider2Name={r2DisplayName}
+          vo2FractionPct={vo2FractionPct}
+          onVo2FractionPctChange={setVo2FractionPct}
+        />
+      </div>
     </div>
   );
 }

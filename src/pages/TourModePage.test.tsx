@@ -363,4 +363,42 @@ describe('TourModePage', () => {
     expect(nextBtn.className).toContain('shrink-0');
     expect(nextBtn.className).toContain('whitespace-nowrap');
   }, 30000);
+
+  it('collapses Bike and tires by default and toggles card explanations via the ? info button', async () => {
+    renderPage();
+    await stageSection('2027');
+
+    // Bike and tires starts collapsed with a concise summary preview and expands on click.
+    const bikeToggle = screen.getByRole('button', { name: /^bike and tires$/i });
+    expect(bikeToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByLabelText(/bike mass/i)).toBeNull();
+    expect(screen.getByText(/6\.8 kg · Crr 0\.0032/i)).toBeInTheDocument();
+
+    fireEvent.click(bikeToggle);
+    expect(bikeToggle).toHaveAttribute('aria-expanded', 'true');
+    const bikeMassSlider = screen.getByLabelText(/bike mass/i);
+    expect(bikeMassSlider).toBeInTheDocument();
+    expect(screen.getByLabelText(/rolling resistance \(crr\)/i)).toBeInTheDocument();
+
+    fireEvent.change(bikeMassSlider, { target: { value: '7.5' } });
+    fireEvent.click(bikeToggle);
+    expect(bikeToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText(/7\.5 kg · Crr 0\.0032/i)).toBeInTheDocument();
+
+    // Explanatory why copy is collapsed behind the ? toggle and opens in 1 click.
+    const aboutPowerBtn = screen.getByRole('button', { name: /about power/i });
+    expect(aboutPowerBtn).toHaveAttribute('aria-expanded', 'false');
+    const controlsId = aboutPowerBtn.getAttribute('aria-controls');
+    expect(controlsId).toBeTruthy();
+    expect(screen.queryByText(/bigger riders make more power/i)).toBeNull();
+
+    fireEvent.click(aboutPowerBtn);
+    expect(aboutPowerBtn).toHaveAttribute('aria-expanded', 'true');
+    const infoParagraph = screen.getByText(/bigger riders make more power/i);
+    expect(infoParagraph).toHaveAttribute('id', controlsId!);
+
+    fireEvent.click(aboutPowerBtn);
+    expect(aboutPowerBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/bigger riders make more power/i)).toBeNull();
+  }, 30000);
 });

@@ -56,4 +56,18 @@ describe('App', () => {
     // Results are still visible, recomputed from the same always-mounted view.
     expect(screen.getByText('Rider 1 Finish')).toBeInTheDocument();
   });
+
+  it('navigates back to Tour Mode when clicking the NavBar brand link without active-pill styling', async () => {
+    const user = userEvent.setup();
+    renderAt('#/simulator');
+
+    const brandLink = screen.getByRole('link', { name: /metabolic cycling performance/i });
+    expect(brandLink).toHaveAttribute('href', '#/');
+    expect(brandLink.className).not.toContain('bg-accent');
+
+    await user.click(brandLink);
+
+    expect(screen.getByRole('heading', { name: /which riders suit which stage/i })).toBeInTheDocument();
+    expect(brandLink.className).not.toContain('bg-accent');
+  });
 });
