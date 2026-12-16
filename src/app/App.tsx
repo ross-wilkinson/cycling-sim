@@ -1,4 +1,5 @@
 import { HashRouter, Route, Routes } from 'react-router-dom';
+import { Footer } from '../components/layout/Footer';
 import { NavBar } from '../components/layout/NavBar';
 import { CourseProvider } from '../context/courseContext';
 import { RiderOneProvider } from '../context/riderOneContext';
@@ -28,6 +29,7 @@ export function App() {
                 <Route path="/methodology" element={<MethodologyPage />} />
                 <Route path="/about" element={<AboutPage />} />
               </Routes>
+              <Footer />
             </div>
           </HashRouter>
         </CourseProvider>
